@@ -75,6 +75,34 @@ public class HomeController : Controller
                     };
                 }
             }
+
+            // Staff welcome home embeds the operational dashboard (same data as Staff/Index).
+            if (User.IsInRole(AppRoles.Staff))
+            {
+                await _bookingService.ReleaseExpiredHoldsAsync();
+
+                var today = DateTime.UtcNow.Date;
+                var tomorrow = today.AddDays(1);
+
+                ViewBag.TodayBookings = await _db.Bookings
+                    .Include(b => b.Facility)
+                    .Include(b => b.Member)
+                    .Where(b => b.StartUtc >= today && b.StartUtc < tomorrow && b.Status != BookingStatus.Cancelled)
+                    .OrderBy(b => b.StartUtc)
+                    .ToListAsync();
+
+                ViewBag.PendingApprovals = await _db.Bookings
+                    .Include(b => b.Facility)
+                    .Include(b => b.Member)
+                    .Where(b => b.Status == BookingStatus.Pending)
+                    .OrderBy(b => b.StartUtc)
+                    .ToListAsync();
+
+                ViewBag.FacilityStatus = await _db.Facilities
+                    .Where(f => f.IsActive)
+                    .OrderBy(f => f.Name)
+                    .ToListAsync();
+            }
         }
 
         var facilities = await _db.Facilities
