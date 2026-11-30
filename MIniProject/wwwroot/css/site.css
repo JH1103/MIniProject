@@ -572,6 +572,8 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 .hero--member {
   min-height: 0;
   align-items: center;
+  /* Base .hero uses overflow:hidden; keep the full card (QR face + helper text) visible */
+  overflow: visible;
 }
 .hero--member .hero__content--split {
   max-width: 1140px;
@@ -581,7 +583,8 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   gap: 1.75rem 2.5rem;
   align-items: center;
   /* Horizontal padding: .hero__content shorthand would otherwise zero Bootstrap gutters */
-  padding: 2.1rem 1.5rem 2.35rem;
+  /* Extra bottom padding so card + Membership helper text clear the hero edge */
+  padding: 2.25rem 1.5rem 2.85rem;
 }
 .hero--member .hero__copy {
   max-width: 34rem;
@@ -624,9 +627,25 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 }
 .hero .digital-card {
   width: min(100%, 380px);
+  /* Taller than credit-card 1.68 so QR face + "Tap to flip back" fit inside the card box */
+  aspect-ratio: 1.42 / 1;
+}
+.hero .digital-card__face {
+  padding: 1.15rem 1.25rem;
+}
+.hero .digital-card__plan {
+  margin-top: 0.85rem;
+  font-size: 1.35rem;
+}
+.hero .digital-card__hint {
+  margin-top: 0.55rem;
+}
+.hero .digital-card__qr {
+  width: 128px;
+  height: 128px;
 }
 .hero__aside-note {
-  margin-top: 0.75rem;
+  margin-top: 0.85rem;
   font-size: 0.88rem;
   opacity: 0.88;
   text-align: right;
@@ -1858,7 +1877,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   .hero__content { padding: 3.5rem 0 3rem; }
   .hero--member .hero__content--split {
     grid-template-columns: 1fr;
-    padding: 1.85rem 1.15rem 2rem;
+    padding: 1.85rem 1.15rem 2.5rem;
     gap: 1.35rem;
   }
   .hero--member .hero__aside {
@@ -1873,6 +1892,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   }
   .hero .digital-card {
     width: 100%;
+    max-width: 380px;
   }
   .hero__aside-note {
     text-align: left;
