@@ -8,8 +8,7 @@ public class EquipmentRentalLineViewModel
 {
     [Required]
     [Display(Name = "Equipment")]
-    [Range(1, int.MaxValue, ErrorMessage = "Select equipment.")]
-    public int InventoryItemId { get; set; }
+    public string InventoryItemId { get; set; } = string.Empty;
 
     [Range(1, 50)]
     [Display(Name = "Qty")]
@@ -18,11 +17,11 @@ public class EquipmentRentalLineViewModel
 
 public class EquipmentRentalFormViewModel
 {
-    public int Id { get; set; }
+    public string Id { get; set; } = string.Empty;
 
     /// <summary>Single-item edit form. Create uses <see cref="Lines"/> instead.</summary>
     [Display(Name = "Equipment")]
-    public int InventoryItemId { get; set; }
+    public string InventoryItemId { get; set; } = string.Empty;
 
     [Range(1, 50)]
     public int Quantity { get; set; } = 1;
@@ -46,7 +45,7 @@ public class EquipmentRentalFormViewModel
     [Display(Name = "Due time")]
     public string DueTime { get; set; } = "18:00";
 
-    public int? BookingId { get; set; }
+    public string? BookingId { get; set; }
 
     [StringLength(500)]
     public string? Notes { get; set; }
@@ -81,8 +80,8 @@ public class EquipmentRentalFormViewModel
 
 public class EquipmentCatalogItem
 {
-    public int Id { get; set; }
-    public int FacilityId { get; set; }
+    public string Id { get; set; } = string.Empty;
+    public string FacilityId { get; set; } = string.Empty;
     public string FacilityName { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public int Quantity { get; set; }
@@ -91,8 +90,8 @@ public class EquipmentCatalogItem
 
 public class LinkedBookingSchedule
 {
-    public int Id { get; set; }
-    public int FacilityId { get; set; }
+    public string Id { get; set; } = string.Empty;
+    public string FacilityId { get; set; } = string.Empty;
     public string FacilityName { get; set; } = string.Empty;
     public string StartDate { get; set; } = string.Empty;
     public string StartTime { get; set; } = string.Empty;

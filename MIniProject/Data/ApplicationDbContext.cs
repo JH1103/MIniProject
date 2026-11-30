@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using MIniProject.Models;
+using MIniProject.Services;
 
 namespace MIniProject.Data;
 
@@ -31,9 +32,40 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
+    public override int SaveChanges()
+    {
+        AssignPrefixedIds();
+        return base.SaveChanges();
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        AssignPrefixedIds();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        AssignPrefixedIds();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        AssignPrefixedIds();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void AssignPrefixedIds()
+    {
+        new PrefixedIdGenerator(this).AssignMissingIds(this);
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        ConfigureStringKeys(builder);
 
         builder.Entity<Facility>()
             .HasMany(f => f.InventoryItems)
@@ -199,5 +231,31 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasIndex(s => s.Key)
             .IsUnique();
     }
-}
 
+    private static void ConfigureStringKeys(ModelBuilder builder)
+    {
+        void Never<T>() where T : class =>
+            builder.Entity<T>().Property("Id").ValueGeneratedNever().HasMaxLength(16);
+
+        Never<Facility>();
+        Never<InventoryItem>();
+        Never<FacilityBlockOut>();
+        Never<Booking>();
+        Never<BookingGuest>();
+        Never<WaitingListEntry>();
+        Never<Guest>();
+        Never<VisitorPass>();
+        Never<CheckInRecord>();
+        Never<MemberCheckIn>();
+        Never<MembershipPlan>();
+        Never<Subscription>();
+        Never<Invoice>();
+        Never<PaymentTransaction>();
+        Never<RefundRequest>();
+        Never<Announcement>();
+        Never<AuditLog>();
+        Never<SystemSetting>();
+        Never<EquipmentCatalogEntry>();
+        Never<EquipmentRental>();
+    }
+}

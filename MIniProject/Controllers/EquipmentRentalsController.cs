@@ -62,7 +62,7 @@ public class EquipmentRentalsController : Controller
         return View(rentals);
     }
 
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(string id)
     {
         var rental = await LoadRentalAsync(id);
         if (rental is null)
@@ -151,7 +151,7 @@ public class EquipmentRentalsController : Controller
         model.Lines ??= [];
         // Drop blank template rows the client may leave after remove.
         model.Lines = model.Lines
-            .Where(l => l.InventoryItemId > 0 || l.Quantity > 0)
+            .Where(l => !string.IsNullOrWhiteSpace(l.InventoryItemId) || l.Quantity > 0)
             .ToList();
 
         if (model.Lines.Count == 0)
@@ -160,7 +160,7 @@ public class EquipmentRentalsController : Controller
             model.Lines = [new EquipmentRentalLineViewModel()];
         }
 
-        if (model.BookingId is not int bookingId)
+        if (model.BookingId is not string bookingId)
         {
             ModelState.AddModelError(nameof(model.BookingId),
                 "Select a facility booking to link. Equipment rentals cannot be created without a booking.");
@@ -188,7 +188,7 @@ public class EquipmentRentalsController : Controller
             return View(await BuildFormAsync(user.Id, model, requireBookingLink: true));
         }
 
-        var requestedIds = model.Lines.Select(l => l.InventoryItemId).Where(id => id > 0).Distinct().ToList();
+        var requestedIds = model.Lines.Select(l => l.InventoryItemId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
         var items = await _db.InventoryItems
             .Include(i => i.Facility)
             .Where(i => requestedIds.Contains(i.Id))
@@ -202,7 +202,7 @@ public class EquipmentRentalsController : Controller
             var line = model.Lines[i];
             var prefix = $"{nameof(model.Lines)}[{i}]";
 
-            if (line.InventoryItemId <= 0)
+            if (string.IsNullOrWhiteSpace(line.InventoryItemId))
             {
                 ModelState.AddModelError($"{prefix}.{nameof(line.InventoryItemId)}", "Select equipment.");
                 continue;
@@ -288,7 +288,7 @@ public class EquipmentRentalsController : Controller
             ? $"Rental created for {createdNames[0]} (MYR {totalFee:N2})."
             : $"Created {createdNames.Count} rentals: {string.Join(", ", createdNames)} (MYR {totalFee:N2}).";
 
-        if (payableInvoiceId is int invoiceId)
+        if (payableInvoiceId is string invoiceId)
         {
             TempData["Success"] += " Complete payment to confirm the equipment charge.";
             return RedirectToAction("Pay", "Payments", new { id = invoiceId });
@@ -298,7 +298,7 @@ public class EquipmentRentalsController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Edit(int id)
+    public async Task<IActionResult> Edit(string id)
     {
         var rental = await LoadRentalAsync(id);
         if (rental is null)
@@ -378,7 +378,7 @@ public class EquipmentRentalsController : Controller
             return RedirectToAction(nameof(Details), new { id = rental.Id });
         }
 
-        if (model.InventoryItemId <= 0)
+        if (string.IsNullOrWhiteSpace(model.InventoryItemId))
         {
             ModelState.AddModelError(nameof(model.InventoryItemId), "Select equipment.");
         }
@@ -418,10 +418,10 @@ public class EquipmentRentalsController : Controller
         }
 
         // Cannot reactivate or keep Active when linking to a cancelled booking.
-        if (model.BookingId is int linkBookingId)
+        if (!string.IsNullOrWhiteSpace(model.BookingId))
         {
             var linked = await _db.Bookings.AsNoTracking()
-                .FirstOrDefaultAsync(b => b.Id == linkBookingId && b.MemberId == rental.MemberId);
+                .FirstOrDefaultAsync(b => b.Id == model.BookingId && b.MemberId == rental.MemberId);
             if (linked is null)
             {
                 ModelState.AddModelError(nameof(model.BookingId), "Linked booking was not found.");
@@ -446,18 +446,18 @@ public class EquipmentRentalsController : Controller
         rental.Notes = model.Notes;
         rental.Fee = EquipmentPricing.CalculateFee(model.Quantity, startUtc, dueUtc);
 
-        if (previousBookingId is int oldBookingId && oldBookingId != model.BookingId)
+        if (!string.IsNullOrWhiteSpace(previousBookingId) && previousBookingId != model.BookingId)
         {
-            await ApplyEquipmentFeeToBookingAsync(oldBookingId, -previousFee);
+            await ApplyEquipmentFeeToBookingAsync(previousBookingId, -previousFee);
         }
-        else if (previousBookingId is int sameBookingId)
+        else if (!string.IsNullOrWhiteSpace(previousBookingId))
         {
-            await ApplyEquipmentFeeToBookingAsync(sameBookingId, rental.Fee - previousFee);
+            await ApplyEquipmentFeeToBookingAsync(previousBookingId, rental.Fee - previousFee);
         }
 
-        if (model.BookingId is int newBookingId && newBookingId != previousBookingId)
+        if (!string.IsNullOrWhiteSpace(model.BookingId) && model.BookingId != previousBookingId)
         {
-            await ApplyEquipmentFeeToBookingAsync(newBookingId, rental.Fee);
+            await ApplyEquipmentFeeToBookingAsync(model.BookingId, rental.Fee);
         }
         if (User.IsInRole(AppRoles.Staff) || User.IsInRole(AppRoles.Administrator))
         {
@@ -500,7 +500,7 @@ public class EquipmentRentalsController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Cancel(int id)
+    public async Task<IActionResult> Cancel(string id)
     {
         var rental = await _db.EquipmentRentals
             .Include(r => r.InventoryItem)
@@ -531,7 +531,7 @@ public class EquipmentRentalsController : Controller
         rental.Status = EquipmentRentalStatus.Cancelled;
         EquipmentRentalLifecycle.RestoreStock(rental);
 
-        if (bookingId is int bid && fee > 0)
+        if (bookingId is string bid && fee > 0)
         {
             await ReverseEquipmentFeeAsync(bid, memberId, fee, rental.Id);
         }
@@ -544,7 +544,7 @@ public class EquipmentRentalsController : Controller
 
     [Authorize(Roles = AppRoles.Staff + "," + AppRoles.Administrator)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> MarkPickedUp(int id)
+    public async Task<IActionResult> MarkPickedUp(string id)
     {
         var rental = await _db.EquipmentRentals
             .Include(r => r.InventoryItem)
@@ -589,7 +589,7 @@ public class EquipmentRentalsController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Return(int id)
+    public async Task<IActionResult> Return(string id)
     {
         var rental = await _db.EquipmentRentals
             .Include(r => r.InventoryItem)
@@ -626,7 +626,7 @@ public class EquipmentRentalsController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(string id)
     {
         var rental = await _db.EquipmentRentals
             .Include(r => r.InventoryItem)
@@ -685,7 +685,7 @@ public class EquipmentRentalsController : Controller
 
     [Authorize(Roles = AppRoles.Staff + "," + AppRoles.Administrator)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> MarkInvalid(int id)
+    public async Task<IActionResult> MarkInvalid(string id)
     {
         var rental = await _db.EquipmentRentals
             .Include(r => r.InventoryItem)
@@ -710,7 +710,7 @@ public class EquipmentRentalsController : Controller
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    private async Task<EquipmentRental?> LoadRentalAsync(int id) =>
+    private async Task<EquipmentRental?> LoadRentalAsync(string id) =>
         await _db.EquipmentRentals
             .Include(r => r.InventoryItem)!.ThenInclude(i => i!.Facility)
             .Include(r => r.Member)
@@ -723,7 +723,7 @@ public class EquipmentRentalsController : Controller
     /// <summary>
     /// Unpaid invoice covering this rental: linked booking invoice, or standalone EQ invoice.
     /// </summary>
-    private async Task<int?> FindUnpaidEquipmentInvoiceIdAsync(EquipmentRental rental)
+    private async Task<string?> FindUnpaidEquipmentInvoiceIdAsync(EquipmentRental rental)
     {
         if (rental.Status is EquipmentRentalStatus.Cancelled
             or EquipmentRentalStatus.Inactive
@@ -739,7 +739,7 @@ public class EquipmentRentalsController : Controller
             return bookingInvoice.Id;
         }
 
-        if (rental.BookingId is not int bookingId)
+        if (rental.BookingId is not string bookingId)
         {
             return null;
         }
@@ -753,7 +753,7 @@ public class EquipmentRentalsController : Controller
                 (i.Status == InvoiceStatus.Unpaid || i.Status == InvoiceStatus.Overdue) &&
                 i.Description.Contains(marker))
             .OrderByDescending(i => i.IssuedAt)
-            .Select(i => (int?)i.Id)
+            .Select(i => i.Id)
             .FirstOrDefaultAsync();
 
         return standalone;
@@ -781,7 +781,7 @@ public class EquipmentRentalsController : Controller
             return false;
         }
 
-        if (rental.BookingId is not int bookingId)
+        if (rental.BookingId is not string bookingId)
         {
             // Orphan fee with no booking/invoice path — treat as unpaid.
             return true;
@@ -800,9 +800,9 @@ public class EquipmentRentalsController : Controller
         return !hasPaidCoveringInvoice;
     }
 
-    private async Task<HashSet<int>> GetPickupBlockedUnpaidIdsAsync(IEnumerable<EquipmentRental> rentals)
+    private async Task<HashSet<string>> GetPickupBlockedUnpaidIdsAsync(IEnumerable<EquipmentRental> rentals)
     {
-        var blocked = new HashSet<int>();
+        var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var rental in rentals.Where(r => EquipmentRentalLifecycle.CanMarkPickedUp(r.Status)))
         {
             if (await IsPickupBlockedForUnpaidAsync(rental))
@@ -993,10 +993,10 @@ public class EquipmentRentalsController : Controller
             });
         }
 
-        int? facilityFilter = null;
-        if (model.BookingId is int selectedBookingId)
+        string? facilityFilter = null;
+        if (!string.IsNullOrWhiteSpace(model.BookingId))
         {
-            var schedule = model.LinkedBookingSchedules.FirstOrDefault(s => s.Id == selectedBookingId);
+            var schedule = model.LinkedBookingSchedules.FirstOrDefault(s => s.Id == model.BookingId);
             if (schedule is not null)
             {
                 facilityFilter = schedule.FacilityId;
@@ -1016,7 +1016,7 @@ public class EquipmentRentalsController : Controller
                 : "Select a linked booking to see which equipment you can rent for that facility, or leave unlinked to browse all club inventory.";
         }
 
-        var filtered = facilityFilter is int fid
+        var filtered = facilityFilter is string fid
             ? inventory.Where(i => i.FacilityId == fid)
             : inventory;
 
@@ -1048,8 +1048,8 @@ public class EquipmentRentalsController : Controller
     /// Returns the invoice id that must be paid now, or null when nothing is payable yet
     /// (e.g. pending approval with no invoice, or zero fee).
     /// </summary>
-    private async Task<int?> ApplyEquipmentFeeAndEnsurePayableInvoiceAsync(
-        int bookingId,
+    private async Task<string?> ApplyEquipmentFeeAndEnsurePayableInvoiceAsync(
+        string bookingId,
         string memberId,
         decimal feeDelta,
         IReadOnlyList<string> equipmentNames)
@@ -1099,7 +1099,7 @@ public class EquipmentRentalsController : Controller
         {
             var eqInvoice = new Invoice
             {
-                InvoiceNumber = $"EQ-{DateTime.UtcNow:yyyyMMddHHmmss}-{booking.Id:D5}",
+                InvoiceNumber = $"EQ-{DateTime.UtcNow:yyyyMMddHHmmss}-{booking.Id}",
                 UserId = memberId,
                 BookingId = null,
                 Amount = Math.Round(feeDelta, 2),
@@ -1123,7 +1123,7 @@ public class EquipmentRentalsController : Controller
         // Awaiting payment / confirmed without invoice — create the booking invoice now.
         var invoice = new Invoice
         {
-            InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id:D5}",
+            InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id}",
             UserId = memberId,
             BookingId = booking.Id,
             Amount = booking.Amount,
@@ -1154,7 +1154,7 @@ public class EquipmentRentalsController : Controller
     /// Used by Edit to adjust booking totals when fee/window/link changes.
     /// Does not create invoices (edit keeps existing payment state).
     /// </summary>
-    private async Task ApplyEquipmentFeeToBookingAsync(int bookingId, decimal feeDelta)
+    private async Task ApplyEquipmentFeeToBookingAsync(string bookingId, decimal feeDelta)
     {
         if (feeDelta == 0)
         {
@@ -1187,7 +1187,7 @@ public class EquipmentRentalsController : Controller
     /// On cancel before pickup: reduce unpaid booking invoice, or cancel/reduce a
     /// standalone unpaid equipment invoice created after a paid booking.
     /// </summary>
-    private async Task ReverseEquipmentFeeAsync(int bookingId, string memberId, decimal fee, int rentalId)
+    private async Task ReverseEquipmentFeeAsync(string bookingId, string memberId, decimal fee, string rentalId)
     {
         fee = Math.Round(fee, 2);
         if (fee <= 0)

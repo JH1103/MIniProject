@@ -5,7 +5,8 @@ namespace MIniProject.Models;
 
 public class Invoice
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(30)]
     public string InvoiceNumber { get; set; } = string.Empty;
@@ -14,10 +15,12 @@ public class Invoice
     public string UserId { get; set; } = string.Empty;
     public ApplicationUser? User { get; set; }
 
-    public int? BookingId { get; set; }
+    [StringLength(16)]
+    public string? BookingId { get; set; }
     public Booking? Booking { get; set; }
 
-    public int? SubscriptionId { get; set; }
+    [StringLength(16)]
+    public string? SubscriptionId { get; set; }
     public Subscription? Subscription { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
@@ -38,9 +41,11 @@ public class Invoice
 
 public class PaymentTransaction
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
-    public int InvoiceId { get; set; }
+    [StringLength(16)]
+    public string InvoiceId { get; set; } = string.Empty;
     public Invoice? Invoice { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
@@ -60,9 +65,11 @@ public class PaymentTransaction
 
 public class RefundRequest
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
-    public int InvoiceId { get; set; }
+    [StringLength(16)]
+    public string InvoiceId { get; set; } = string.Empty;
     public Invoice? Invoice { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
@@ -81,7 +88,8 @@ public class RefundRequest
 
 public class Announcement
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(160)]
     public string Title { get; set; } = string.Empty;
@@ -96,7 +104,8 @@ public class Announcement
 
 public class AuditLog
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     public string? UserId { get; set; }
 
@@ -114,7 +123,8 @@ public class AuditLog
 
 public class SystemSetting
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(80)]
     public string Key { get; set; } = string.Empty;

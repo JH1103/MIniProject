@@ -143,7 +143,7 @@ public class ReportService
                     StaffName = ResolveActorName(c.CheckedInByName, c.CheckedInByUserId),
                     MemberName = memberName,
                     MemberId = c.MemberId,
-                    Reference = c.BookingId is int bid ? $"Booking #{bid}" : "—",
+                    Reference = c.BookingId is string bid ? $"Booking #{bid}" : "—",
                     Detail = facility
                 });
             }
@@ -180,7 +180,7 @@ public class ReportService
                     StaffName = ResolveActorName(c.CheckedInByName, c.CheckedInByUserId),
                     MemberName = guestName,
                     MemberId = c.VisitorPass?.Guest?.HostMemberId,
-                    Reference = bookingId is int bid ? $"Booking #{bid}" : "—",
+                    Reference = bookingId is string bid ? $"Booking #{bid}" : "—",
                     Detail = $"Guest · {facility}"
                 });
             }
@@ -219,7 +219,7 @@ public class ReportService
                     StaffName = ResolveActorName(r.PickedUpByName, r.PickedUpByUserId),
                     MemberName = memberName,
                     MemberId = r.MemberId,
-                    Reference = r.BookingId is int bid
+                    Reference = r.BookingId is string bid
                         ? $"Rental #{r.Id} · Booking #{bid}"
                         : $"Rental #{r.Id}",
                     Detail = $"{equipment} × {r.Quantity}"

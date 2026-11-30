@@ -5,13 +5,15 @@ namespace MIniProject.Models;
 
 public class Booking
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required]
     public string MemberId { get; set; } = string.Empty;
     public ApplicationUser? Member { get; set; }
 
-    public int FacilityId { get; set; }
+    [StringLength(16)]
+    public string FacilityId { get; set; } = string.Empty;
     public Facility? Facility { get; set; }
 
     public DateTime StartUtc { get; set; }
@@ -43,24 +45,29 @@ public class Booking
 
 public class BookingGuest
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
-    public int BookingId { get; set; }
+    [StringLength(16)]
+    public string BookingId { get; set; } = string.Empty;
     public Booking? Booking { get; set; }
 
-    public int GuestId { get; set; }
+    [StringLength(16)]
+    public string GuestId { get; set; } = string.Empty;
     public Guest? Guest { get; set; }
 }
 
 public class WaitingListEntry
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required]
     public string MemberId { get; set; } = string.Empty;
     public ApplicationUser? Member { get; set; }
 
-    public int FacilityId { get; set; }
+    [StringLength(16)]
+    public string FacilityId { get; set; } = string.Empty;
     public Facility? Facility { get; set; }
 
     public DateTime DesiredStartUtc { get; set; }

@@ -29,10 +29,7 @@ public class BookingService
         {
             booking.Status = BookingStatus.Cancelled;
             booking.CancelledAt = now;
-            if (booking.InvoiceIdCompatible())
-            {
-                // invoice linked via navigation; mark unpaid holds cancelled below
-            }
+
         }
 
         var unpaidInvoices = await _db.Invoices
@@ -57,7 +54,7 @@ public class BookingService
     /// Marks active equipment rentals linked to the given bookings as Cancelled (inactive)
     /// and restores inventory stock so members cannot keep using them.
     /// </summary>
-    public async Task CancelLinkedEquipmentRentalsAsync(IEnumerable<int> bookingIds, CancellationToken ct = default)
+    public async Task CancelLinkedEquipmentRentalsAsync(IEnumerable<string> bookingIds, CancellationToken ct = default)
     {
         var ids = bookingIds.Distinct().ToList();
         if (ids.Count == 0)
@@ -69,7 +66,7 @@ public class BookingService
             .Include(r => r.InventoryItem)
             .Where(r =>
                 r.BookingId != null &&
-                ids.Contains(r.BookingId.Value) &&
+                ids.Contains(r.BookingId) &&
                 r.Status == EquipmentRentalStatus.Active)
             .ToListAsync(ct);
 
@@ -101,13 +98,13 @@ public class BookingService
 
     public async Task<(bool Ok, string? Error, Booking? Booking, string? EmailWarning)> CreateBookingAsync(
         string memberId,
-        int facilityId,
+        string facilityId,
         DateTime startLocal,
         DateTime endLocal,
         IEnumerable<(string FullName, string? IdNumber, string? Phone)> guests,
         string? notes = null,
         bool isRecurring = false,
-        IEnumerable<int>? selectedEquipmentIds = null,
+        IEnumerable<string>? selectedEquipmentIds = null,
         CancellationToken ct = default)
     {
         await ReleaseExpiredHoldsAsync(ct);
@@ -192,8 +189,8 @@ public class BookingService
 
         // Resolve equipment up front so invoice/booking totals include full-price rental fees
         // before any zero-amount auto-confirm path runs.
-        var equipmentIdList = (selectedEquipmentIds ?? Enumerable.Empty<int>())
-            .Where(id => id > 0)
+        var equipmentIdList = (selectedEquipmentIds ?? Enumerable.Empty<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
             .Distinct()
             .ToList();
         List<InventoryItem> equipmentItems = equipmentIdList.Count == 0
@@ -293,7 +290,7 @@ public class BookingService
         {
             var invoice = new Invoice
             {
-                InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id:D5}",
+                InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id}",
                 UserId = memberId,
                 BookingId = booking.Id,
                 Amount = amount,
@@ -344,7 +341,7 @@ public class BookingService
     }
 
     public async Task<(bool Ok, string? Error)> UpdateBookingAsync(
-        int bookingId,
+        string bookingId,
         string memberId,
         DateTime startLocal,
         DateTime endLocal,
@@ -500,7 +497,7 @@ public class BookingService
         return (true, null);
     }
 
-    public async Task<(bool Ok, string? Error, string? EmailWarning)> ApproveBookingAsync(int bookingId, string staffUserId, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error, string? EmailWarning)> ApproveBookingAsync(string bookingId, string staffUserId, CancellationToken ct = default)
     {
         var booking = await _db.Bookings.Include(b => b.Facility).FirstOrDefaultAsync(b => b.Id == bookingId, ct);
         if (booking is null)
@@ -522,7 +519,7 @@ public class BookingService
         {
             _db.Invoices.Add(new Invoice
             {
-                InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id:D5}",
+                InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id}",
                 UserId = booking.MemberId,
                 BookingId = booking.Id,
                 Amount = booking.Amount,
@@ -603,9 +600,4 @@ public class BookingService
 
         return slots;
     }
-}
-
-internal static class BookingInvoiceExtensions
-{
-    public static bool InvoiceIdCompatible(this Booking _) => true;
 }

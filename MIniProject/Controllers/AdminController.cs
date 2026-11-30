@@ -15,12 +15,18 @@ public class AdminController : Controller
     private readonly ApplicationDbContext _db;
     private readonly ReportService _reportService;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly PrefixedIdGenerator _ids;
 
-    public AdminController(ApplicationDbContext db, ReportService reportService, UserManager<ApplicationUser> userManager)
+    public AdminController(
+        ApplicationDbContext db,
+        ReportService reportService,
+        UserManager<ApplicationUser> userManager,
+        PrefixedIdGenerator ids)
     {
         _db = db;
         _reportService = reportService;
         _userManager = userManager;
+        _ids = ids;
     }
 
     public async Task<IActionResult> Index(string? tab)
@@ -59,7 +65,7 @@ public class AdminController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> EditFacility(int? id)
+    public async Task<IActionResult> EditFacility(string? id)
     {
         if (id is null)
         {
@@ -100,7 +106,7 @@ public class AdminController : Controller
         {
             ViewBag.Categories = categoryOptions;
             await PopulateEquipmentCatalogOptionsAsync();
-            if (model.Id > 0)
+            if (!string.IsNullOrEmpty(model.Id))
             {
                 model.InventoryItems = await _db.InventoryItems
                     .Where(i => i.FacilityId == model.Id)
@@ -110,7 +116,7 @@ public class AdminController : Controller
             return View(model);
         }
 
-        if (model.Id == 0)
+        if (string.IsNullOrEmpty(model.Id))
         {
             _db.Facilities.Add(model);
         }
@@ -181,7 +187,7 @@ public class AdminController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> EditEquipment(int? id)
+    public async Task<IActionResult> EditEquipment(string? id)
     {
         if (id is null)
         {
@@ -218,7 +224,7 @@ public class AdminController : Controller
             return View(model);
         }
 
-        if (model.Id == 0)
+        if (string.IsNullOrEmpty(model.Id))
         {
             _db.EquipmentCatalogEntries.Add(model);
             _db.AuditLogs.Add(new AuditLog
@@ -271,7 +277,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteEquipment(int id)
+    public async Task<IActionResult> DeleteEquipment(string id)
     {
         var item = await _db.EquipmentCatalogEntries.FirstOrDefaultAsync(e => e.Id == id);
         if (item is null)
@@ -309,7 +315,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetFacilityStatus(int id, FacilityStatus status)
+    public async Task<IActionResult> SetFacilityStatus(string id, FacilityStatus status)
     {
         var facility = await _db.Facilities.FirstOrDefaultAsync(f => f.Id == id);
         if (facility is null)
@@ -331,7 +337,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteFacility(int id)
+    public async Task<IActionResult> DeleteFacility(string id)
     {
         var facility = await _db.Facilities
             .Include(f => f.Bookings)
@@ -374,7 +380,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> AddInventory(int facilityId, string name, int quantity, InventoryCondition condition = InventoryCondition.Good, string? notes = null)
+    public async Task<IActionResult> AddInventory(string facilityId, string name, int quantity, InventoryCondition condition = InventoryCondition.Good, string? notes = null)
     {
         var catalogName = await ResolveCatalogEquipmentNameAsync(name);
         if (catalogName is null || quantity < 0)
@@ -407,7 +413,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateInventory(int id, string name, int quantity, InventoryCondition condition, string? notes)
+    public async Task<IActionResult> UpdateInventory(string id, string name, int quantity, InventoryCondition condition, string? notes)
     {
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == id);
         if (item is null)
@@ -475,7 +481,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteInventory(int id)
+    public async Task<IActionResult> DeleteInventory(string id)
     {
         var item = await _db.InventoryItems.FirstOrDefaultAsync(i => i.Id == id);
         if (item is null)
@@ -502,7 +508,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> BlockOut(int facilityId, DateTime start, DateTime end, string reason)
+    public async Task<IActionResult> BlockOut(string facilityId, DateTime start, DateTime end, string reason)
     {
         _db.FacilityBlockOuts.Add(new FacilityBlockOut
         {
@@ -517,7 +523,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ProcessRefund(int id, bool approve)
+    public async Task<IActionResult> ProcessRefund(string id, bool approve)
     {
         var refund = await _db.RefundRequests
             .Include(r => r.Invoice)
@@ -571,7 +577,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateSetting(int id, string value)
+    public async Task<IActionResult> UpdateSetting(string id, string value)
     {
         var setting = await _db.SystemSettings.FirstOrDefaultAsync(s => s.Id == id);
         if (setting is null)
@@ -586,7 +592,7 @@ public class AdminController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> EditPlan(int? id)
+    public async Task<IActionResult> EditPlan(string? id)
     {
         if (id is null)
         {
@@ -622,7 +628,7 @@ public class AdminController : Controller
             return View(model);
         }
 
-        if (model.Id == 0)
+        if (string.IsNullOrEmpty(model.Id))
         {
             _db.MembershipPlans.Add(model);
             _db.AuditLogs.Add(new AuditLog
@@ -666,7 +672,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeletePlan(int id)
+    public async Task<IActionResult> DeletePlan(string id)
     {
         var plan = await _db.MembershipPlans
             .Include(p => p.Subscriptions)
@@ -741,6 +747,7 @@ public class AdminController : Controller
 
         var user = new ApplicationUser
         {
+            Id = await _ids.NextForRoleAsync(AppRoles.Staff),
             UserName = model.Email.Trim(),
             Email = model.Email.Trim(),
             FullName = model.FullName.Trim(),
@@ -893,7 +900,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CancelSubscription(int id)
+    public async Task<IActionResult> CancelSubscription(string id)
     {
         var sub = await _db.Subscriptions
             .Include(s => s.MembershipPlan)
@@ -924,7 +931,7 @@ public class AdminController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteSubscription(int id)
+    public async Task<IActionResult> DeleteSubscription(string id)
     {
         var sub = await _db.Subscriptions.FirstOrDefaultAsync(s => s.Id == id);
         if (sub is null)

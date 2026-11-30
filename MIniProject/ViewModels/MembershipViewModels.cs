@@ -5,7 +5,7 @@ namespace MIniProject.ViewModels;
 
 public class SubscribeConfirmViewModel
 {
-    public int PlanId { get; set; }
+    public string PlanId { get; set; } = string.Empty;
     public string PlanName { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public decimal AnnualFee { get; set; }

@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using MIniProject.Models;
+using MIniProject.Services;
 
 namespace MIniProject.Data;
 
@@ -15,7 +17,10 @@ public static class DbSeeder
         var db = sp.GetRequiredService<ApplicationDbContext>();
         var userManager = sp.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = sp.GetRequiredService<RoleManager<IdentityRole>>();
+        var ids = sp.GetRequiredService<PrefixedIdGenerator>();
+        var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
 
+        await EnsurePrefixedIdSchemaAsync(db, logger);
         await db.Database.EnsureCreatedAsync();
         await EnsureSubscriptionSchemaAsync(db);
         await EnsureMemberCheckInTableAsync(db);
@@ -88,21 +93,21 @@ public static class DbSeeder
 
         await db.SaveChangesAsync();
 
-        await EnsureUserAsync(userManager, db,
+        await EnsureUserAsync(userManager, db, ids,
             email: "admin@kotapermai.local",
             fullName: "System Administrator",
             password: "Admin@12345",
             role: AppRoles.Administrator,
             planName: null);
 
-        await EnsureUserAsync(userManager, db,
+        await EnsureUserAsync(userManager, db, ids,
             email: "staff@kotapermai.local",
             fullName: "Clubhouse Staff",
             password: "Staff@12345",
             role: AppRoles.Staff,
             planName: null);
 
-        await EnsureUserAsync(userManager, db,
+        await EnsureUserAsync(userManager, db, ids,
             email: "member@kotapermai.local",
             fullName: "Aisha Rahman",
             password: "Member@12345",
@@ -110,26 +115,80 @@ public static class DbSeeder
             planName: "Family");
 
         // Keep legacy demo emails working for existing docs/tests.
-        await EnsureUserAsync(userManager, db,
+        await EnsureUserAsync(userManager, db, ids,
             email: "admin@clubhouse.local",
             fullName: "System Administrator",
             password: "Admin@12345",
             role: AppRoles.Administrator,
             planName: null);
 
-        await EnsureUserAsync(userManager, db,
+        await EnsureUserAsync(userManager, db, ids,
             email: "staff@clubhouse.local",
             fullName: "Clubhouse Staff",
             password: "Staff@12345",
             role: AppRoles.Staff,
             planName: null);
 
-        await EnsureUserAsync(userManager, db,
+        await EnsureUserAsync(userManager, db, ids,
             email: "member@clubhouse.local",
             fullName: "Aisha Rahman",
             password: "Member@12345",
             role: AppRoles.Member,
             planName: "Family");
+    }
+
+    /// <summary>
+    /// Integer/GUID PKs cannot be altered in place under EnsureCreated.
+    /// If an older schema is detected, drop and recreate so seed data gets PREFIX#### codes.
+    /// </summary>
+    private static async Task EnsurePrefixedIdSchemaAsync(ApplicationDbContext db, ILogger logger)
+    {
+        if (!await db.Database.CanConnectAsync())
+        {
+            return;
+        }
+
+        var needsReset = false;
+        try
+        {
+            if (db.Database.IsSqlServer())
+            {
+                await using var cmd = db.Database.GetDbConnection().CreateCommand();
+                if (cmd.Connection!.State != System.Data.ConnectionState.Open)
+                {
+                    await cmd.Connection.OpenAsync();
+                }
+
+                cmd.CommandText = """
+                    SELECT DATA_TYPE
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_NAME = N'Facilities' AND COLUMN_NAME = N'Id';
+                    """;
+                var type = (await cmd.ExecuteScalarAsync()) as string;
+                if (string.Equals(type, "int", StringComparison.OrdinalIgnoreCase))
+                {
+                    needsReset = true;
+                }
+            }
+            else
+            {
+                // Non-SQL Server: probe via EF; int columns will fail this cast on first query after model change.
+                needsReset = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not inspect Facilities.Id type; continuing with EnsureCreated.");
+        }
+
+        if (!needsReset)
+        {
+            return;
+        }
+
+        logger.LogWarning(
+            "Legacy integer primary keys detected. Recreating database for prefixed string IDs (F0001, B0001, …).");
+        await db.Database.EnsureDeletedAsync();
     }
 
     private static async Task SeedMembershipPlansAsync(ApplicationDbContext db)
@@ -500,6 +559,7 @@ public static class DbSeeder
     private static async Task EnsureUserAsync(
         UserManager<ApplicationUser> userManager,
         ApplicationDbContext db,
+        PrefixedIdGenerator ids,
         string email,
         string fullName,
         string password,
@@ -511,6 +571,7 @@ public static class DbSeeder
         {
             user = new ApplicationUser
             {
+                Id = await ids.NextForRoleAsync(role),
                 UserName = email,
                 Email = email,
                 EmailConfirmed = true,
@@ -625,10 +686,10 @@ public static class DbSeeder
             IF OBJECT_ID(N'[MemberCheckIns]', N'U') IS NULL
             BEGIN
                 CREATE TABLE [MemberCheckIns] (
-                    [Id] int NOT NULL IDENTITY,
+                    [Id] nvarchar(16) NOT NULL,
                     [MemberId] nvarchar(450) NOT NULL,
-                    [BookingId] int NULL,
-                    [FacilityId] int NULL,
+                    [BookingId] nvarchar(16) NULL,
+                    [FacilityId] nvarchar(16) NULL,
                     [CheckedInAt] datetime2 NOT NULL,
                     [CheckedOutAt] datetime2 NULL,
                     [Status] int NOT NULL CONSTRAINT DF_MemberCheckIns_Status DEFAULT(0),
@@ -659,13 +720,13 @@ public static class DbSeeder
         await db.Database.ExecuteSqlRawAsync(
             """
             IF COL_LENGTH('MemberCheckIns', 'BookingId') IS NULL
-                ALTER TABLE [MemberCheckIns] ADD [BookingId] int NULL;
+                ALTER TABLE [MemberCheckIns] ADD [BookingId] nvarchar(16) NULL;
             """);
 
         await db.Database.ExecuteSqlRawAsync(
             """
             IF COL_LENGTH('MemberCheckIns', 'FacilityId') IS NULL
-                ALTER TABLE [MemberCheckIns] ADD [FacilityId] int NULL;
+                ALTER TABLE [MemberCheckIns] ADD [FacilityId] nvarchar(16) NULL;
             """);
 
         await db.Database.ExecuteSqlRawAsync(
@@ -693,10 +754,10 @@ public static class DbSeeder
             IF OBJECT_ID(N'[EquipmentRentals]', N'U') IS NULL
             BEGIN
                 CREATE TABLE [EquipmentRentals] (
-                    [Id] int NOT NULL IDENTITY,
+                    [Id] nvarchar(16) NOT NULL,
                     [MemberId] nvarchar(450) NOT NULL,
-                    [InventoryItemId] int NOT NULL,
-                    [BookingId] int NULL,
+                    [InventoryItemId] nvarchar(16) NOT NULL,
+                    [BookingId] nvarchar(16) NULL,
                     [Quantity] int NOT NULL,
                     [StartUtc] datetime2 NOT NULL,
                     [DueUtc] datetime2 NOT NULL,
@@ -841,7 +902,7 @@ public static class DbSeeder
             IF OBJECT_ID(N'[EquipmentCatalogEntries]', N'U') IS NULL
             BEGIN
                 CREATE TABLE [EquipmentCatalogEntries] (
-                    [Id] int NOT NULL IDENTITY,
+                    [Id] nvarchar(16) NOT NULL,
                     [Name] nvarchar(120) NOT NULL,
                     [Description] nvarchar(500) NULL,
                     [IsActive] bit NOT NULL CONSTRAINT DF_EquipmentCatalogEntries_IsActive DEFAULT(1),

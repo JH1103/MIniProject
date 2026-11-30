@@ -12,15 +12,18 @@ public class AccountController : Controller
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly PasswordResetService _passwordResetService;
+    private readonly PrefixedIdGenerator _ids;
 
     public AccountController(
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
-        PasswordResetService passwordResetService)
+        PasswordResetService passwordResetService,
+        PrefixedIdGenerator ids)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _passwordResetService = passwordResetService;
+        _ids = ids;
     }
 
     [HttpGet]
@@ -43,6 +46,7 @@ public class AccountController : Controller
 
         var user = new ApplicationUser
         {
+            Id = await _ids.NextForRoleAsync(AppRoles.Member),
             UserName = model.Email.Trim(),
             Email = model.Email.Trim(),
             FullName = model.FullName.Trim(),

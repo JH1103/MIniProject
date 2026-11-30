@@ -5,7 +5,7 @@ public static class MemberPassHelper
     public const string Prefix = "MEM-";
 
     public static string BuildPassCode(string userId) =>
-        $"{Prefix}{userId.Replace("-", string.Empty).ToUpperInvariant()}";
+        $"{Prefix}{userId.Trim().ToUpperInvariant()}";
 
     public static bool TryParseUserId(string? passCode, out string userId)
     {
@@ -21,14 +21,26 @@ public static class MemberPassHelper
             return false;
         }
 
-        var hex = raw[Prefix.Length..];
-        if (hex.Length != 32)
+        var code = raw[Prefix.Length..];
+        if (code.Length == 0)
         {
             return false;
         }
 
-        // Reconstruct GUID: 8-4-4-4-12
-        userId = $"{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..]}".ToLowerInvariant();
-        return Guid.TryParse(userId, out _);
+        // Prefixed member codes: M0001
+        if (EntityCodePrefixes.TryParseNumber(code, EntityCodePrefixes.Member, out _))
+        {
+            userId = code;
+            return true;
+        }
+
+        // Legacy GUID pass codes (MEM- + 32 hex chars without dashes)
+        if (code.Length == 32 && code.All(Uri.IsHexDigit))
+        {
+            userId = $"{code[..8]}-{code[8..12]}-{code[12..16]}-{code[16..20]}-{code[20..]}".ToLowerInvariant();
+            return Guid.TryParse(userId, out _);
+        }
+
+        return false;
     }
 }

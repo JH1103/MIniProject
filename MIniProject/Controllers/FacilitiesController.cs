@@ -47,7 +47,7 @@ public class FacilitiesController : Controller
         return View(await query.OrderBy(f => f.Name).ToListAsync());
     }
 
-    public async Task<IActionResult> Details(int id, DateTime? date)
+    public async Task<IActionResult> Details(string id, DateTime? date)
     {
         if (IsStaffWithoutAdmin())
         {
