@@ -1,4 +1,65 @@
 ﻿(() => {
+  const THEME_KEY = 'kp-theme';
+
+  const readStoredTheme = () => {
+    try {
+      const fromStorage = localStorage.getItem(THEME_KEY);
+      if (fromStorage === 'light' || fromStorage === 'dark') return fromStorage;
+    } catch (_) { /* private mode */ }
+    const match = document.cookie.match(/(?:^|;\s*)kp-theme=([^;]+)/);
+    if (match) {
+      const fromCookie = decodeURIComponent(match[1]);
+      if (fromCookie === 'light' || fromCookie === 'dark') return fromCookie;
+    }
+    return null;
+  };
+
+  const persistTheme = (theme) => {
+    try { localStorage.setItem(THEME_KEY, theme); } catch (_) { /* private mode */ }
+    const maxAge = 60 * 60 * 24 * 365;
+    document.cookie = `${THEME_KEY}=${encodeURIComponent(theme)}; path=/; max-age=${maxAge}; SameSite=Lax`;
+  };
+
+  const syncToggleUi = (theme) => {
+    const nextLabel = theme === 'dark' ? 'Light' : 'Dark';
+    const nextAria = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      const label = btn.querySelector('.theme-toggle__label');
+      const moon = btn.querySelector('.theme-toggle__icon--moon');
+      const sun = btn.querySelector('.theme-toggle__icon--sun');
+      if (label) {
+        label.textContent = btn.classList.contains('theme-toggle--drawer')
+          ? `${nextLabel} theme`
+          : nextLabel;
+      }
+      if (moon) moon.hidden = theme === 'dark';
+      if (sun) sun.hidden = theme !== 'dark';
+      btn.setAttribute('aria-label', nextAria);
+      btn.setAttribute('title', `${nextLabel} theme`);
+      btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
+    });
+  };
+
+  const applyTheme = (theme, { persist = true } = {}) => {
+    const next = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.setAttribute('data-bs-theme', next === 'dark' ? 'dark' : 'light');
+    if (persist) persistTheme(next);
+    syncToggleUi(next);
+    window.dispatchEvent(new CustomEvent('kp-themechange', { detail: { theme: next } }));
+  };
+
+  const currentTheme = () =>
+    document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+
+  applyTheme(readStoredTheme() || currentTheme(), { persist: false });
+
+  document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+    });
+  });
+
   const flashes = document.querySelectorAll('.flash');
   flashes.forEach((el) => {
     setTimeout(() => {
