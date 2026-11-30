@@ -568,6 +568,92 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 }
 .hero__actions { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-top: 1.6rem; }
 
+/* Compact member welcome: welcome + CTAs left, digital card right */
+.hero--member {
+  min-height: 0;
+  align-items: center;
+}
+.hero--member .hero__content--split {
+  max-width: 1140px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 1.75rem 2.5rem;
+  align-items: center;
+  /* Horizontal padding: .hero__content shorthand would otherwise zero Bootstrap gutters */
+  padding: 2.1rem 1.5rem 2.35rem;
+}
+.hero--member .hero__copy {
+  max-width: 34rem;
+  animation: rise-in 0.8s ease both;
+}
+.hero--member .hero__aside {
+  justify-self: end;
+  width: min(100%, 420px);
+  animation: rise-in 0.9s ease both;
+}
+.hero--member h1 {
+  font-size: clamp(2rem, 4.2vw, 3rem);
+  line-height: 1.05;
+  margin-bottom: 0.7rem;
+}
+.hero--member p {
+  font-size: 1.02rem;
+  margin-bottom: 0;
+}
+.hero--member .hero__actions {
+  margin-top: 1.15rem;
+}
+.hero--member .hero__eyebrow {
+  margin-bottom: 0.7rem;
+}
+.hero .digital-card-section--compact {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.7rem;
+  margin-bottom: 0;
+}
+.hero .digital-card-section__pass {
+  align-self: flex-end;
+}
+.hero .digital-card-section--compact .badge-soft {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f7fbf8;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.hero .digital-card {
+  width: min(100%, 380px);
+}
+.hero__aside-note {
+  margin-top: 0.75rem;
+  font-size: 0.88rem;
+  opacity: 0.88;
+  text-align: right;
+  color: rgba(247, 251, 248, 0.92);
+}
+.hero__aside-note a {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.hero__card-cta {
+  padding: 1.25rem 1.3rem;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f7fbf8;
+}
+.hero__card-cta h3 {
+  color: #f7fbf8;
+  margin-bottom: 0.5rem;
+}
+.hero__card-cta p {
+  opacity: 0.9;
+  margin-bottom: 1rem;
+  max-width: none;
+}
+
 .section {
   padding: 4.5rem 0;
 }
@@ -1770,6 +1856,27 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 
 @media (max-width: 768px) {
   .hero__content { padding: 3.5rem 0 3rem; }
+  .hero--member .hero__content--split {
+    grid-template-columns: 1fr;
+    padding: 1.85rem 1.15rem 2rem;
+    gap: 1.35rem;
+  }
+  .hero--member .hero__aside {
+    justify-self: stretch;
+    width: 100%;
+  }
+  .hero .digital-card-section--compact {
+    align-items: stretch;
+  }
+  .hero .digital-card-section__pass {
+    align-self: flex-start;
+  }
+  .hero .digital-card {
+    width: 100%;
+  }
+  .hero__aside-note {
+    text-align: left;
+  }
   .footer-grid { grid-template-columns: 1fr; }
   .section { padding: 3rem 0; }
   .clearance-ledger__table th:last-child,

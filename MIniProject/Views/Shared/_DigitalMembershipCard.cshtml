@@ -1,13 +1,25 @@
 @model MemberDigitalCardViewModel
+@{
+    var compact = ViewData["CompactCard"] as bool? == true;
+}
 
-<div class="digital-card-section mb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-        <div>
-            <h3 class="h5 mb-1">Digital membership card</h3>
-            <p class="muted mb-0">Tap the card to flip and show your personal QR for staff check-in.</p>
+<div class="digital-card-section@(compact ? " digital-card-section--compact" : null)@(compact ? null : " mb-4")">
+    @if (compact)
+    {
+        <div class="digital-card-section__pass">
+            <span class="badge-soft">Pass @Model.PassCode</span>
         </div>
-        <span class="badge-soft">Pass @Model.PassCode</span>
-    </div>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+            <div>
+                <h3 class="h5 mb-1">Digital membership card</h3>
+                <p class="muted mb-0">Tap the card to flip and show your personal QR for staff check-in.</p>
+            </div>
+            <span class="badge-soft">Pass @Model.PassCode</span>
+        </div>
+    }
 
     <div class="digital-card" data-flip-card tabindex="0" role="button" aria-label="Flip membership card to show QR code">
         <div class="digital-card__inner">
