@@ -74,8 +74,15 @@ public class MemberDashboardViewModel
     public List<Booking> BookingHistory { get; set; } = [];
     public List<EquipmentRental> EquipmentRentals { get; set; } = [];
     public List<Invoice> Invoices { get; set; } = [];
-    public List<VisitorPass> Passes { get; set; } = [];
-    public string MemberPassCode { get; set; } = string.Empty;
-    public string MemberQrBase64 { get; set; } = string.Empty;
-    public List<MembershipPlan> UpgradePlans { get; set; } = [];
+}
+
+/// <summary>Digital membership QR card shown on the member welcome home page.</summary>
+public class MemberDigitalCardViewModel
+{
+    public string FullName { get; set; } = string.Empty;
+    public string UserId { get; set; } = string.Empty;
+    public MembershipPlan Plan { get; set; } = null!;
+    public DateTime ValidUntil { get; set; }
+    public string PassCode { get; set; } = string.Empty;
+    public string QrBase64 { get; set; } = string.Empty;
 }

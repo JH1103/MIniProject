@@ -98,18 +98,9 @@ public class AccountController : Controller
             return Redirect(returnUrl);
         }
 
-        var user = await _userManager.FindByEmailAsync(model.Email);
-        if (user is not null && await _userManager.IsInRoleAsync(user, AppRoles.Administrator))
-        {
-            return RedirectToAction("Index", "Home");
-        }
-
-        if (user is not null && await _userManager.IsInRoleAsync(user, AppRoles.Staff))
-        {
-            return RedirectToAction("Index", "Home");
-        }
-
-        return RedirectToAction("Dashboard", "Member");
+        // No local ReturnUrl: Members (and Staff/Admin) land on Home/Index.
+        // Members see the welcome home with their digital membership card.
+        return RedirectToAction("Index", "Home");
     }
 
     [Authorize, HttpPost, ValidateAntiForgeryToken]

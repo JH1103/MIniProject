@@ -1,0 +1,32 @@
+@model MemberDigitalCardViewModel
+
+<div class="digital-card-section mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+        <div>
+            <h3 class="h5 mb-1">Digital membership card</h3>
+            <p class="muted mb-0">Tap the card to flip and show your personal QR for staff check-in.</p>
+        </div>
+        <span class="badge-soft">Pass @Model.PassCode</span>
+    </div>
+
+    <div class="digital-card" data-flip-card tabindex="0" role="button" aria-label="Flip membership card to show QR code">
+        <div class="digital-card__inner">
+            <div class="digital-card__face digital-card__face--front">
+                <div class="digital-card__brand">Kota Permai Golf &amp; Country Club</div>
+                <div class="digital-card__plan">@Model.Plan.Name</div>
+                <div class="digital-card__name">@Model.FullName</div>
+                <div class="digital-card__meta">
+                    <span>Member ID · @Model.UserId[..8].ToUpperInvariant()</span>
+                    <span>Valid to @Model.ValidUntil.ToString("dd MMM yyyy")</span>
+                </div>
+                <div class="digital-card__hint">Tap to flip for QR</div>
+            </div>
+            <div class="digital-card__face digital-card__face--back">
+                <div class="digital-card__brand">Scan at front desk</div>
+                <img class="digital-card__qr" src="data:image/png;base64,@Model.QrBase64" alt="Member QR code for @Model.FullName" />
+                <div class="digital-card__code">@Model.PassCode</div>
+                <div class="digital-card__hint">Tap to flip back</div>
+            </div>
+        </div>
+    </div>
+</div>

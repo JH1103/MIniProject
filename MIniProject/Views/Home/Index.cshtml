@@ -5,6 +5,9 @@
     var welcomeRole = ViewBag.WelcomeRole as string;
     var showWelcome = !string.IsNullOrWhiteSpace(welcomeName);
     var isStaffWelcome = showWelcome && welcomeRole == AppRoles.Staff;
+    var isMemberWelcome = showWelcome && welcomeRole == AppRoles.Member;
+    var memberCard = ViewBag.MemberCard as MemberDigitalCardViewModel;
+    var hasActiveMembership = ViewBag.HasActiveMembership as bool? == true;
 }
 
 <section class="hero">
@@ -42,6 +45,30 @@
         }
     </div>
 </section>
+
+@if (isMemberWelcome)
+{
+    <section class="section">
+        <div class="container">
+            @if (memberCard is not null)
+            {
+                <partial name="_DigitalMembershipCard" model="memberCard" />
+                <p class="muted mb-0">
+                    Compare or upgrade plans on the
+                    <a asp-controller="Membership" asp-action="Plans">Membership</a> page.
+                </p>
+            }
+            else if (!hasActiveMembership)
+            {
+                <div class="panel mb-0">
+                    <h3 class="h5">Get your digital membership card</h3>
+                    <p class="muted">Purchase a membership plan to unlock your flippable digital card and personal QR for clubhouse check-in.</p>
+                    <a class="btn btn-primary" asp-controller="Membership" asp-action="Plans">Browse membership plans</a>
+                </div>
+            }
+        </div>
+    </section>
+}
 
 @* Staff do not browse the public facilities catalogue; keep featured tiles for guests and members. *@
 @if (!isStaffWelcome)
