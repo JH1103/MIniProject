@@ -10,28 +10,48 @@
     var hasActiveMembership = ViewBag.HasActiveMembership as bool? == true;
 }
 
-<section class="hero">
-    <div class="container hero__content">
-        @if (showWelcome)
+<section class="hero@(isMemberWelcome ? " hero--member" : null)">
+    <div class="container hero__content@(isMemberWelcome ? " hero__content--split" : null)">
+        @if (isMemberWelcome)
         {
-            <span class="hero__eyebrow">@(isStaffWelcome ? "Staff portal" : "Member home")</span>
-            <h1>Welcome, @welcomeName</h1>
-            @if (isStaffWelcome)
-            {
-                <p>Jump into today’s operations — check-ins, membership lookups and the staff dashboard.</p>
-                <div class="hero__actions">
-                    <a class="btn btn-primary" asp-controller="Staff" asp-action="CheckIn">Staff operations</a>
-                    <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" asp-controller="Staff" asp-action="Index">Staff dashboard</a>
-                </div>
-            }
-            else
-            {
+            <div class="hero__copy">
+                <span class="hero__eyebrow">Member home</span>
+                <h1>Welcome, @welcomeName</h1>
                 <p>Book facilities, manage your membership and pick up where you left off.</p>
                 <div class="hero__actions">
                     <a class="btn btn-primary" asp-controller="Facilities" asp-action="Index">Browse facilities</a>
                     <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" asp-controller="Member" asp-action="Dashboard">My Dashboard</a>
                 </div>
-            }
+            </div>
+            <div class="hero__aside">
+                @if (memberCard is not null)
+                {
+                    ViewData["CompactCard"] = true;
+                    <partial name="_DigitalMembershipCard" model="memberCard" />
+                    <p class="hero__aside-note mb-0">
+                        Compare or upgrade plans on the
+                        <a asp-controller="Membership" asp-action="Plans">Membership</a> page.
+                    </p>
+                }
+                else if (!hasActiveMembership)
+                {
+                    <div class="hero__card-cta">
+                        <h3 class="h5">Get your digital membership card</h3>
+                        <p>Purchase a membership plan to unlock your flippable digital card and personal QR for clubhouse check-in.</p>
+                        <a class="btn btn-primary" asp-controller="Membership" asp-action="Plans">Browse membership plans</a>
+                    </div>
+                }
+            </div>
+        }
+        else if (showWelcome)
+        {
+            <span class="hero__eyebrow">Staff portal</span>
+            <h1>Welcome, @welcomeName</h1>
+            <p>Jump into today’s operations — check-ins, membership lookups and the staff dashboard.</p>
+            <div class="hero__actions">
+                <a class="btn btn-primary" asp-controller="Staff" asp-action="CheckIn">Staff operations</a>
+                <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" asp-controller="Staff" asp-action="Index">Staff dashboard</a>
+            </div>
         }
         else
         {
@@ -45,30 +65,6 @@
         }
     </div>
 </section>
-
-@if (isMemberWelcome)
-{
-    <section class="section">
-        <div class="container">
-            @if (memberCard is not null)
-            {
-                <partial name="_DigitalMembershipCard" model="memberCard" />
-                <p class="muted mb-0">
-                    Compare or upgrade plans on the
-                    <a asp-controller="Membership" asp-action="Plans">Membership</a> page.
-                </p>
-            }
-            else if (!hasActiveMembership)
-            {
-                <div class="panel mb-0">
-                    <h3 class="h5">Get your digital membership card</h3>
-                    <p class="muted">Purchase a membership plan to unlock your flippable digital card and personal QR for clubhouse check-in.</p>
-                    <a class="btn btn-primary" asp-controller="Membership" asp-action="Plans">Browse membership plans</a>
-                </div>
-            }
-        </div>
-    </section>
-}
 
 @* Staff do not browse the public facilities catalogue; keep featured tiles for guests and members. *@
 @if (!isStaffWelcome)
