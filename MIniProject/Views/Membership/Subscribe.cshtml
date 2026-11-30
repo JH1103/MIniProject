@@ -38,7 +38,7 @@
 
             @if (Model.IsPlanChange)
             {
-                <div class="panel mb-4" style="box-shadow:none;background:rgba(47,122,109,0.06)">
+                <div class="panel panel--tint mb-4">
                     <h3 class="h6">Plan change summary</h3>
                     <ul class="mb-0">
                         <li>Current plan <strong>@Model.CurrentPlanName</strong> (MYR @Model.CurrentAnnualFee.ToString("N2")) will become <strong>Inactive</strong>.</li>
@@ -56,7 +56,7 @@
                 </div>
             }
 
-            <div class="panel mb-4" style="box-shadow:none;background:rgba(47,122,109,0.06)">
+            <div class="panel panel--tint mb-4">
                 <h3 class="h6">Auto-renewal</h3>
                 <p class="muted small mb-3">If enabled, your membership will renew automatically when it expires and a new invoice will be prepared.</p>
                 <div class="form-check mb-2">
