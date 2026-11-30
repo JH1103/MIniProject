@@ -93,7 +93,7 @@
 
                         @if (preview is not null)
                         {
-                            <div class="mt-3 panel" style="box-shadow:none;background:rgba(47,122,109,0.08)" id="scanPreviewPanel">
+                            <div class="mt-3 panel panel--tint" id="scanPreviewPanel">
                                 <div class="small text-uppercase muted fw-semibold">Scanned details</div>
                                 <strong>@preview.DisplayName</strong>
                                 <div class="small muted">
@@ -167,7 +167,7 @@
                         }
                         else if (lastGuest is not null || lastMember is not null)
                         {
-                            <div class="mt-3 panel" style="box-shadow:none;background:rgba(47,122,109,0.08)">
+                            <div class="mt-3 panel panel--tint">
                                 <div class="small text-uppercase muted fw-semibold">Last scan</div>
                                 @if (lastMember is not null)
                                 {

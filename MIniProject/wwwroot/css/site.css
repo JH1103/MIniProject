@@ -1,3 +1,4 @@
+/* site.css dark-contrast-v2 — content hash via asp-append-version */
 :root,
 [data-theme="light"] {
   --ink: #14231c;
@@ -20,6 +21,7 @@
   --nav-user: rgba(20, 35, 28, 0.7);
   --text-accent: var(--forest);
   --text-accent-strong: var(--lagoon);
+  --panel-tint-bg: rgba(47, 122, 109, 0.08);
   --surface: rgba(255, 255, 255, 0.78);
   --surface-strong: rgba(255, 255, 255, 0.86);
   --surface-solid: #ffffff;
@@ -45,26 +47,28 @@
 }
 
 [data-theme="dark"] {
-  /* Body/heading ink stays bright; muted tokens sit clearly below it. */
-  --ink: #f2f7f4;
-  /* Brand fills stay mid/deep green so primary buttons keep punch. */
+  /* Near-white body ink; secondary uses solid light grays (not translucent greens). */
+  --ink: #fafcfb;
+  /* Brand fills stay mid green so primary buttons keep punch. */
   --forest: #3f8f6f;
-  --forest-deep: #c5ead4;
+  --forest-deep: #dff6e9;
   --lagoon: #45a892;
-  /* Brighter text greens for links, prices, badges (not used as button fills). */
-  --text-accent: #8fd4b4;
-  --text-accent-strong: #a8e0c6;
+  /* High-contrast mint for links, prices, badges (not button fills). */
+  --text-accent: #c5f0dc;
+  --text-accent-strong: #e3f9ef;
   --sand: #1a2a22;
   --mist: #14201a;
-  --accent: #d4b56a;
-  --accent-strong: #c4a35a;
-  --danger: #e08a7a;
-  --card-line: rgba(242, 247, 244, 0.14);
+  --accent: #e0c87a;
+  --accent-strong: #d4b56a;
+  --danger: #f0a898;
+  --card-line: rgba(250, 252, 251, 0.22);
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
-  --muted: rgba(242, 247, 244, 0.86);
-  --muted-soft: rgba(242, 247, 244, 0.74);
-  --nav-link: rgba(242, 247, 244, 0.92);
-  --nav-user: rgba(242, 247, 244, 0.84);
+  /* Solid light grays ≈ WCAG AA on #14201a / #1a2a22 surfaces. */
+  --muted: #e8efea;
+  --muted-soft: #d5e0da;
+  --nav-link: #f3f7f4;
+  --nav-user: #e8efea;
+  --panel-tint-bg: rgba(197, 240, 220, 0.14);
   --surface: rgba(22, 36, 30, 0.88);
   --surface-strong: rgba(26, 42, 34, 0.94);
   --surface-solid: #1a2a22;
@@ -74,14 +78,14 @@
   --footer-bg: rgba(14, 24, 19, 0.72);
   --drawer-bg: rgba(18, 30, 24, 0.96);
   --control-bg: rgba(26, 42, 34, 0.92);
-  --control-border: rgba(159, 212, 184, 0.34);
-  --input-border: rgba(242, 247, 244, 0.22);
+  --control-border: rgba(197, 240, 220, 0.42);
+  --input-border: rgba(250, 252, 251, 0.28);
   --input-readonly-bg: #24362d;
   --page-bg:
     radial-gradient(circle at top left, rgba(61, 143, 111, 0.18), transparent 30%),
     linear-gradient(180deg, #0e1612 0%, #14201a 48%, #1a2a22 100%);
-  --chart-fg: #f2f7f4;
-  --chart-grid: rgba(242, 247, 244, 0.12);
+  --chart-fg: #fafcfb;
+  --chart-grid: rgba(250, 252, 251, 0.16);
   --chart-border: #1a2a22;
   --table-color: var(--ink);
   --bs-body-color: var(--ink);
@@ -188,7 +192,7 @@ a:hover { color: var(--text-accent-strong); }
 .theme-toggle:hover,
 .theme-toggle:focus-visible {
   border-color: rgba(47, 122, 109, 0.45);
-  color: var(--forest);
+  color: var(--text-accent);
   outline: none;
 }
 .theme-toggle__icon {
@@ -278,7 +282,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   font-weight: 600;
   font-size: 0.95rem;
 }
-.nav-link:hover { color: var(--forest) !important; }
+.nav-link:hover { color: var(--text-accent) !important; }
 .nav-user {
   font-size: 0.9rem;
   color: var(--nav-user);
@@ -423,7 +427,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
     padding: 0.15rem 0.55rem;
     border-radius: 999px;
     background: rgba(47, 122, 109, 0.14);
-    color: var(--forest);
+    color: var(--text-accent);
     font-size: 0.72rem;
     font-weight: 800;
     letter-spacing: 0.04em;
@@ -481,7 +485,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   .site-drawer--mobile .site-nav__links .nav-link:focus-visible {
     background: rgba(47, 122, 109, 0.12);
     border-color: rgba(47, 122, 109, 0.28);
-    color: var(--forest) !important;
+    color: var(--text-accent) !important;
   }
 
   .site-drawer--mobile .site-nav__auth {
@@ -660,6 +664,10 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   padding: 1.4rem;
 }
 .panel + .panel { margin-top: 1rem; }
+.panel--tint {
+  box-shadow: none;
+  background: var(--panel-tint-bg);
+}
 
 .stat-row {
   display: grid;
@@ -676,7 +684,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   display: block;
   font-size: 1.7rem;
   font-family: var(--font-display);
-  color: var(--forest);
+  color: var(--text-accent);
 }
 
 .slot-grid {
@@ -695,7 +703,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 }
 .slot.is-available {
   border-color: rgba(47, 122, 109, 0.45);
-  color: var(--forest);
+  color: var(--text-accent);
   background: rgba(47, 122, 109, 0.06);
 }
 .slot.is-available:hover {
@@ -732,7 +740,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   padding: 0.25rem 0.65rem;
   border-radius: 999px;
   background: rgba(47, 122, 109, 0.12);
-  color: var(--forest);
+  color: var(--text-accent);
   font-size: 0.78rem;
   font-weight: 700;
 }
@@ -794,7 +802,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 }
 .password-toggle:hover,
 .password-toggle:focus-visible {
-  color: var(--forest);
+  color: var(--text-accent);
   background: rgba(31, 77, 58, 0.08);
   outline: none;
 }
@@ -836,7 +844,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   text-underline-offset: 0.15em;
 }
 .footer-contact a:hover {
-  color: var(--forest);
+  color: var(--text-accent);
 }
 
 .chart-bars {
@@ -1115,7 +1123,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   font-size: 0.92rem;
 }
 .admin-facility-card__rate {
-  color: var(--forest);
+  color: var(--text-accent);
   font-weight: 700;
 }
 .admin-facility-card__actions {
@@ -1298,7 +1306,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   font-family: var(--font-display);
   font-size: 1.45rem;
   margin-bottom: 0.45rem;
-  color: var(--forest);
+  color: var(--text-accent);
 }
 .upgrade-plan-card__price span {
   font-size: 0.85rem;
@@ -1367,13 +1375,13 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   color: var(--muted);
 }
 .plan-compare__table .is-mid {
-  color: var(--lagoon);
+  color: var(--text-accent);
 }
 .plan-compare__table .is-top {
-  color: var(--forest-deep);
+  color: var(--text-accent-strong);
 }
 .plan-compare__table .is-included {
-  color: var(--forest) !important;
+  color: var(--text-accent) !important;
 }
 .plan-compare__table tbody tr:last-child th,
 .plan-compare__table tbody tr:last-child td {
@@ -1427,7 +1435,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   text-decoration: none;
   transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
-.date-chip:hover { border-color: rgba(47, 122, 109, 0.45); color: var(--forest); }
+.date-chip:hover { border-color: rgba(47, 122, 109, 0.45); color: var(--text-accent); }
 .date-chip__dow,
 .date-chip__mon {
   font-size: 0.68rem;
@@ -1480,7 +1488,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   border-radius: 999px;
   border: 1px solid var(--card-line);
   background: var(--surface-solid);
-  color: var(--forest);
+  color: var(--text-accent);
   font-size: 1.1rem;
   line-height: 1;
 }
@@ -1869,54 +1877,54 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   }
 }
 
-/* Dark theme: keep branded dark surfaces intact; raise secondary text contrast */
+/* Dark theme: near-white secondary copy; mint accents for branded text */
+[data-theme="dark"] .muted,
+[data-theme="dark"] .text-muted,
+[data-theme="dark"] .small.muted {
+  color: var(--muted) !important;
+}
 [data-theme="dark"] .alert-success {
-  background-color: rgba(61, 143, 111, 0.18);
-  border-color: rgba(61, 143, 111, 0.35);
-  color: #c5ead4;
+  background-color: rgba(61, 143, 111, 0.22);
+  border-color: rgba(197, 240, 220, 0.4);
+  color: #e3f9ef;
 }
 [data-theme="dark"] .alert-warning {
-  background-color: rgba(196, 163, 90, 0.18);
-  border-color: rgba(196, 163, 90, 0.35);
-  color: #e6d09a;
+  background-color: rgba(196, 163, 90, 0.22);
+  border-color: rgba(224, 200, 122, 0.45);
+  color: #f3e6b8;
 }
 [data-theme="dark"] .alert-danger {
-  background-color: rgba(155, 59, 47, 0.22);
-  border-color: rgba(224, 138, 122, 0.4);
-  color: #f0b4a8;
+  background-color: rgba(155, 59, 47, 0.26);
+  border-color: rgba(240, 168, 152, 0.45);
+  color: #f8c8bc;
 }
 [data-theme="dark"] .badge-soft {
-  background: rgba(143, 212, 180, 0.18);
+  background: rgba(197, 240, 220, 0.2);
   color: var(--text-accent-strong);
-  border: 1px solid rgba(143, 212, 180, 0.28);
+  border: 1px solid rgba(197, 240, 220, 0.35);
 }
 [data-theme="dark"] .badge-warn {
-  background: rgba(196, 163, 90, 0.22);
-  color: #e6d09a;
+  background: rgba(196, 163, 90, 0.26);
+  color: #f3e6b8;
 }
 [data-theme="dark"] .slot.is-pending {
-  color: #e6d09a;
-}
-[data-theme="dark"] .slot.is-available {
-  color: var(--text-accent);
+  color: #f3e6b8;
 }
 [data-theme="dark"] .btn-current-plan {
-  color: #e6d09a;
-}
-[data-theme="dark"] .upgrade-plan-card__price,
-[data-theme="dark"] .stat strong,
-[data-theme="dark"] .admin-facility-card__rate,
-[data-theme="dark"] .plan-compare__table .is-included,
-[data-theme="dark"] .plan-compare__table .is-top {
-  color: var(--text-accent);
-}
-[data-theme="dark"] .plan-compare__table .is-mid {
-  color: var(--text-accent-strong);
+  color: #f3e6b8;
+  border-color: rgba(224, 200, 122, 0.5);
 }
 [data-theme="dark"] .form-label,
 [data-theme="dark"] .footer-contact__label,
-[data-theme="dark"] .booking-step-label {
+[data-theme="dark"] .booking-step-label,
+[data-theme="dark"] .plan-compare__table tbody th {
   color: var(--ink);
+}
+[data-theme="dark"] .plan-compare__table thead th {
+  color: var(--muted-soft);
+}
+[data-theme="dark"] .plan-compare__table .is-base {
+  color: var(--muted);
 }
 [data-theme="dark"] .modal-content {
   background-color: var(--surface-strong);
@@ -1927,13 +1935,13 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 [data-theme="dark"] .modal-footer {
   border-color: var(--card-line);
 }
-[data-theme="dark"] .text-muted {
-  color: var(--muted) !important;
-}
 [data-theme="dark"] .digital-card__face--back {
   background: linear-gradient(160deg, #1c2e26, #15231c);
   color: var(--ink);
 }
 [data-theme="dark"] .chart-bar__track {
-  background: rgba(242, 247, 244, 0.12);
+  background: rgba(250, 252, 251, 0.16);
+}
+[data-theme="dark"] .site-drawer--mobile .site-nav__auth {
+  border-top-color: var(--card-line);
 }
