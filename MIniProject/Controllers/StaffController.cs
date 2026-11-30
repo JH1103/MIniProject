@@ -75,7 +75,7 @@ public class StaffController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(int id)
+    public async Task<IActionResult> Approve(string id)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -110,7 +110,7 @@ public class StaffController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CheckIn(string passCode, string actionType, string? tab, int? bookingId)
+    public async Task<IActionResult> CheckIn(string passCode, string actionType, string? tab, string? bookingId)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -318,7 +318,7 @@ public class StaffController : Controller
         ViewBag.ScanPreview = null;
     }
 
-    private async Task HandleMemberCheckInAsync(string memberId, string actionType, string staffUserId, int? bookingId)
+    private async Task HandleMemberCheckInAsync(string memberId, string actionType, string staffUserId, string? bookingId)
     {
         var member = await _db.Users.FirstOrDefaultAsync(u => u.Id == memberId);
         if (member is null)
@@ -362,9 +362,9 @@ public class StaffController : Controller
         var todayBookings = await GetTodayBookingsForMemberAsync(memberId);
         var (canCheckIn, selectedBooking, blockReason, prompt) = EvaluateCheckInWindow(todayBookings);
 
-        if (bookingId is int requestedId)
+        if (!string.IsNullOrWhiteSpace(bookingId))
         {
-            selectedBooking = todayBookings.FirstOrDefault(b => b.Id == requestedId) ?? selectedBooking;
+            selectedBooking = todayBookings.FirstOrDefault(b => b.Id == bookingId) ?? selectedBooking;
             if (selectedBooking is Booking chosen)
             {
                 (canCheckIn, selectedBooking, blockReason, prompt) = EvaluateCheckInWindow([chosen]);

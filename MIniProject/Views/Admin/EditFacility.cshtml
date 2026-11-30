@@ -1,6 +1,6 @@
 @model Facility
 @{
-    ViewData["Title"] = Model.Id == 0 ? "Add facility" : "Edit facility";
+    ViewData["Title"] = string.IsNullOrEmpty(Model.Id) ? "Add facility" : "Edit facility";
     var categories = ViewBag.Categories as List<string> ?? new List<string>();
     var equipmentOptions = ViewBag.EquipmentCatalogOptions as List<string> ?? new List<string>();
 }
@@ -80,7 +80,7 @@
                 <a class="btn btn-ghost" asp-action="Index" asp-route-tab="facilities">Back</a>
             </div>
         </form>
-        @if (Model.Id > 0)
+        @if (!string.IsNullOrEmpty(Model.Id))
         {
             <form asp-action="DeleteFacility" method="post" class="mt-2" onsubmit="return confirm('Delete this facility? Facilities with upcoming bookings will be deactivated instead.');">
                 @Html.AntiForgeryToken()
@@ -89,7 +89,7 @@
             </form>
         }
 
-        @if (Model.Id > 0)
+        @if (!string.IsNullOrEmpty(Model.Id))
         {
             <div class="panel mt-3">
                 <h3 class="h5">Inventory (CRUD)</h3>

@@ -5,7 +5,8 @@ namespace MIniProject.Models;
 
 public class Facility
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(120)]
     public string Name { get; set; } = string.Empty;
@@ -44,9 +45,11 @@ public class Facility
 
 public class InventoryItem
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
-    public int FacilityId { get; set; }
+    [StringLength(16)]
+    public string FacilityId { get; set; } = string.Empty;
     public Facility? Facility { get; set; }
 
     [Required, StringLength(120)]
@@ -62,9 +65,11 @@ public class InventoryItem
 
 public class FacilityBlockOut
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
-    public int FacilityId { get; set; }
+    [StringLength(16)]
+    public string FacilityId { get; set; } = string.Empty;
     public Facility? Facility { get; set; }
 
     public DateTime StartUtc { get; set; }

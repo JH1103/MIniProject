@@ -5,7 +5,7 @@
     var isStaff = User.IsInRole(AppRoles.Staff) || User.IsInRole(AppRoles.Administrator);
     var isMember = User.IsInRole(AppRoles.Member);
     var canCreateRental = isMember && ViewBag.CanCreateRental is true;
-    var pickupBlockedUnpaidIds = ViewBag.PickupBlockedUnpaidIds as HashSet<int> ?? new HashSet<int>();
+    var pickupBlockedUnpaidIds = ViewBag.PickupBlockedUnpaidIds as HashSet<string> ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 }
 
 <section class="section">

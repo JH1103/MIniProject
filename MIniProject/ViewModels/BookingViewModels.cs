@@ -5,7 +5,7 @@ namespace MIniProject.ViewModels;
 
 public class BookingCreateViewModel
 {
-    public int FacilityId { get; set; }
+    public string FacilityId { get; set; } = string.Empty;
     public string FacilityName { get; set; } = string.Empty;
     public string? FacilityImageUrl { get; set; }
     public BookingMode BookingMode { get; set; }
@@ -36,7 +36,7 @@ public class BookingCreateViewModel
     public List<EquipmentOption> Equipment { get; set; } = [];
 
     /// <summary>Inventory item IDs selected during booking (creates linked equipment rentals).</summary>
-    public List<int> SelectedEquipmentIds { get; set; } = [];
+    public List<string> SelectedEquipmentIds { get; set; } = [];
 }
 
 public class GuestInputModel
@@ -57,7 +57,7 @@ public class SlotOption
 
 public class EquipmentOption
 {
-    public int Id { get; set; }
+    public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public string Condition { get; set; } = string.Empty;

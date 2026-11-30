@@ -50,15 +50,46 @@ Facility hourly rates range from member-included (pool/gym) to sports courts (~R
 
 Legacy `@clubhouse.local` accounts still work.
 
+## Prefixed primary keys
+
+Domain entities use human-readable string primary keys: **first letter + zero-padded number** (e.g. `M0001`, `F0001`, `B0001`). Codes are assigned on insert via `PrefixedIdGenerator` / `SaveChanges`.
+
+| Prefix | Entity |
+|--------|--------|
+| A | Administrator (AspNetUsers) |
+| M | Member (AspNetUsers) |
+| S | Staff (AspNetUsers) |
+| F | Facility |
+| B | Booking |
+| E | EquipmentCatalogEntry |
+| I | InventoryItem |
+| R | EquipmentRental |
+| G | Guest |
+| P | MembershipPlan |
+| U | Subscription |
+| N | Invoice |
+| T | PaymentTransaction |
+| Q | RefundRequest |
+| V | VisitorPass |
+| C | CheckInRecord |
+| H | MemberCheckIn |
+| W | WaitingListEntry |
+| K | BookingGuest |
+| D | FacilityBlockOut |
+| L | AuditLog |
+| O | Announcement |
+| Y | SystemSetting |
+
+**Migration note:** Existing LocalDB/SQL Server databases that still use integer PKs are detected at startup and **recreated** (seed data reapplied). Drop the `KotaPermaiClubhouse` database manually if you need a forced clean seed.
+
 ## Run
 
 ```bash
 cd MIniProject
-# Optional: delete clubhouse.db to force a clean Kota Permai seed
 dotnet run --launch-profile http
 ```
 
-Data is stored in SQLite: `MIniProject/clubhouse.db`.
+Data is stored in SQL Server LocalDB (`KotaPermaiClubhouse`) per `appsettings.json`.
 
 ## Email (password reset & booking confirmation)
 

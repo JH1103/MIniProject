@@ -28,7 +28,7 @@ public class GuestsController : Controller
         return RedirectToAction("Dashboard", "Member");
     }
 
-    public async Task<IActionResult> Pass(int id)
+    public async Task<IActionResult> Pass(string id)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)

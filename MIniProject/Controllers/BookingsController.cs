@@ -31,7 +31,7 @@ public class BookingsController : Controller
 
     [Authorize(Roles = AppRoles.Member)]
     [HttpGet]
-    public async Task<IActionResult> Create(int facilityId, DateTime? date, string? start, string? end)
+    public async Task<IActionResult> Create(string facilityId, DateTime? date, string? start, string? end)
     {
         var facility = await _db.Facilities
             .Include(f => f.InventoryItems)
@@ -132,7 +132,7 @@ public class BookingsController : Controller
         var endLocal = model.Date.Date.Add(endTs);
 
         var notes = model.Notes?.Trim();
-        var selectedEquipmentIds = model.SelectedEquipmentIds.Where(id => id > 0).Distinct().ToList();
+        var selectedEquipmentIds = model.SelectedEquipmentIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
 
         var (ok, error, booking, emailWarning) = await _bookingService.CreateBookingAsync(
             user.Id,
@@ -177,7 +177,7 @@ public class BookingsController : Controller
         return RedirectToAction("Details", new { id = booking.Id });
     }
 
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(string id)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -219,7 +219,7 @@ public class BookingsController : Controller
 
     [Authorize(Roles = AppRoles.Member)]
     [HttpGet]
-    public async Task<IActionResult> Edit(int id)
+    public async Task<IActionResult> Edit(string id)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -307,7 +307,7 @@ public class BookingsController : Controller
 
     [Authorize(Roles = AppRoles.Member)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, BookingCreateViewModel model)
+    public async Task<IActionResult> Edit(string id, BookingCreateViewModel model)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -338,7 +338,7 @@ public class BookingsController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Cancel(int id, string? reason)
+    public async Task<IActionResult> Cancel(string id, string? reason)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -354,7 +354,7 @@ public class BookingsController : Controller
 
     [Authorize(Roles = AppRoles.Administrator)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete(string id)
     {
         var booking = await _db.Bookings
             .Include(b => b.Invoice)
@@ -391,7 +391,7 @@ public class BookingsController : Controller
 
     [Authorize(Roles = AppRoles.Member)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> JoinWaitingList(int facilityId, DateTime date, string start, string end)
+    public async Task<IActionResult> JoinWaitingList(string facilityId, DateTime date, string start, string end)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)

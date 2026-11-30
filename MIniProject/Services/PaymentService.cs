@@ -20,7 +20,7 @@ public class PaymentService
         _notifications = notifications;
     }
 
-    public async Task<(bool Ok, string? Error, string? EmailWarning)> PayInvoiceAsync(int invoiceId, string userId, string method, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error, string? EmailWarning)> PayInvoiceAsync(string invoiceId, string userId, string method, CancellationToken ct = default)
     {
         var invoice = await _db.Invoices
             .Include(i => i.Booking)
@@ -149,7 +149,7 @@ public class PaymentService
         return 0m;
     }
 
-    public async Task<(bool Ok, string? Error)> RequestRefundAsync(int bookingId, string userId, string reason, bool byClubhouse, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> RequestRefundAsync(string bookingId, string userId, string reason, bool byClubhouse, CancellationToken ct = default)
     {
         var booking = await _db.Bookings
             .Include(b => b.Invoice)!.ThenInclude(i => i!.Payments)

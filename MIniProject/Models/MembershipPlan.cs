@@ -5,7 +5,8 @@ namespace MIniProject.Models;
 
 public class MembershipPlan
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(100)]
     public string Name { get; set; } = string.Empty;
@@ -30,13 +31,15 @@ public class MembershipPlan
 
 public class Subscription
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required]
     public string UserId { get; set; } = string.Empty;
     public ApplicationUser? User { get; set; }
 
-    public int MembershipPlanId { get; set; }
+    [StringLength(16)]
+    public string MembershipPlanId { get; set; } = string.Empty;
     public MembershipPlan? MembershipPlan { get; set; }
 
     public DateTime StartDate { get; set; }

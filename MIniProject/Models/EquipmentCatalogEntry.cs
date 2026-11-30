@@ -7,7 +7,8 @@ namespace MIniProject.Models;
 /// </summary>
 public class EquipmentCatalogEntry
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(120)]
     [Display(Name = "Equipment name")]

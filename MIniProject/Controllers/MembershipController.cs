@@ -44,7 +44,7 @@ public class MembershipController : Controller
 
     [Authorize(Roles = AppRoles.Member)]
     [HttpGet]
-    public async Task<IActionResult> Subscribe(int planId)
+    public async Task<IActionResult> Subscribe(string planId)
     {
         var plan = await _db.MembershipPlans.FirstOrDefaultAsync(p => p.Id == planId && p.IsActive);
         if (plan is null)
@@ -342,7 +342,7 @@ public class MembershipController : Controller
 
     [Authorize(Roles = AppRoles.Member)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ToggleAutoRenew(int id, bool autoRenew)
+    public async Task<IActionResult> ToggleAutoRenew(string id, bool autoRenew)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -378,7 +378,7 @@ public class MembershipController : Controller
 
     [Authorize(Roles = AppRoles.Member)]
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Unsubscribe(int id)
+    public async Task<IActionResult> Unsubscribe(string id)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)

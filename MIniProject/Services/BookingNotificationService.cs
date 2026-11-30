@@ -25,7 +25,7 @@ public class BookingNotificationService
     /// (after free instant confirm, successful payment, or zero-amount staff approval).
     /// Returns a result so callers can surface SMTP failures instead of failing silently.
     /// </summary>
-    public async Task<EmailSendResult> SendConfirmationAsync(int bookingId, CancellationToken ct = default)
+    public async Task<EmailSendResult> SendConfirmationAsync(string bookingId, CancellationToken ct = default)
     {
         // AsNoTracking avoids stale tracked graphs (e.g. payment path loaded Booking without Member).
         var booking = await _db.Bookings

@@ -1,6 +1,6 @@
 @model MembershipPlan
 @{
-    ViewData["Title"] = Model.Id == 0 ? "Create membership plan" : "Edit membership plan";
+    ViewData["Title"] = string.IsNullOrEmpty(Model.Id) ? "Create membership plan" : "Edit membership plan";
 }
 
 <section class="section">
@@ -48,7 +48,7 @@
             </div>
 
             <div class="mt-4 d-flex flex-wrap gap-2">
-                <button class="btn btn-primary" type="submit">@(Model.Id == 0 ? "Create plan" : "Save changes")</button>
+                <button class="btn btn-primary" type="submit">@(string.IsNullOrEmpty(Model.Id) ? "Create plan" : "Save changes")</button>
                 <a class="btn btn-ghost" asp-action="Index" asp-route-tab="membership">Cancel</a>
             </div>
         </form>

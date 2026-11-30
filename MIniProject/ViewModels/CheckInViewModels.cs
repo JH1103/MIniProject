@@ -16,13 +16,13 @@ public class CheckInPreviewViewModel
     public string? BlockReason { get; set; }
     public string? PromptMessage { get; set; }
 
-    public int? SelectedBookingId { get; set; }
+    public string? SelectedBookingId { get; set; }
     public List<CheckInBookingRow> TodayBookings { get; set; } = [];
 }
 
 public class CheckInBookingRow
 {
-    public int BookingId { get; set; }
+    public string BookingId { get; set; } = string.Empty;
     public string FacilityName { get; set; } = string.Empty;
     public DateTime StartUtc { get; set; }
     public DateTime EndUtc { get; set; }

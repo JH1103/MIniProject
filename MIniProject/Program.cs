@@ -54,6 +54,7 @@ builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<ReportPdfService>();
+builder.Services.AddScoped<PrefixedIdGenerator>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();

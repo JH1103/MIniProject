@@ -10,7 +10,7 @@ public class PaymentMethodViewModel
 
 public class CardPaymentViewModel
 {
-    public int InvoiceId { get; set; }
+    public string InvoiceId { get; set; } = string.Empty;
     public string InvoiceNumber { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public string Description { get; set; } = string.Empty;
@@ -43,7 +43,7 @@ public class CardPaymentViewModel
 
 public class EWalletPaymentViewModel
 {
-    public int InvoiceId { get; set; }
+    public string InvoiceId { get; set; } = string.Empty;
     public string InvoiceNumber { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public string Description { get; set; } = string.Empty;
@@ -68,8 +68,8 @@ public class PaymentHistoryItem
     public string Detail { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public string Status { get; set; } = string.Empty;
-    public int? InvoiceId { get; set; }
-    public int? RefundId { get; set; }
+    public string? InvoiceId { get; set; }
+    public string? RefundId { get; set; }
     public bool IsCredit { get; set; }
 }
 

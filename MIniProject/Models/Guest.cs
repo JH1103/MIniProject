@@ -4,7 +4,8 @@ namespace MIniProject.Models;
 
 public class Guest
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(120)]
     public string FullName { get; set; } = string.Empty;
@@ -30,12 +31,15 @@ public class Guest
 
 public class VisitorPass
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
-    public int GuestId { get; set; }
+    [StringLength(16)]
+    public string GuestId { get; set; } = string.Empty;
     public Guest? Guest { get; set; }
 
-    public int? BookingId { get; set; }
+    [StringLength(16)]
+    public string? BookingId { get; set; }
     public Booking? Booking { get; set; }
 
     [Required, StringLength(64)]
@@ -51,9 +55,11 @@ public class VisitorPass
 
 public class CheckInRecord
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
-    public int VisitorPassId { get; set; }
+    [StringLength(16)]
+    public string VisitorPassId { get; set; } = string.Empty;
     public VisitorPass? VisitorPass { get; set; }
 
     public DateTime CheckedInAt { get; set; }
@@ -75,16 +81,19 @@ public class CheckInRecord
 /// <summary>Front-desk check-in for members using their digital membership QR.</summary>
 public class MemberCheckIn
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required]
     public string MemberId { get; set; } = string.Empty;
     public ApplicationUser? Member { get; set; }
 
-    public int? BookingId { get; set; }
+    [StringLength(16)]
+    public string? BookingId { get; set; }
     public Booking? Booking { get; set; }
 
-    public int? FacilityId { get; set; }
+    [StringLength(16)]
+    public string? FacilityId { get; set; }
     public Facility? Facility { get; set; }
 
     public DateTime CheckedInAt { get; set; }

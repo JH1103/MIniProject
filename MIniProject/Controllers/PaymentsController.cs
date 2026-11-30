@@ -26,7 +26,7 @@ public class PaymentsController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Pay(int id)
+    public async Task<IActionResult> Pay(string id)
     {
         var (result, invoice) = await TryGetAuthorizedInvoiceAsync(id);
         if (result is not null)
@@ -38,7 +38,7 @@ public class PaymentsController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> PayCard(int id)
+    public async Task<IActionResult> PayCard(string id)
     {
         var (result, invoice) = await TryGetAuthorizedInvoiceAsync(id);
         if (result is not null)
@@ -110,7 +110,7 @@ public class PaymentsController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> PayEWallet(int id)
+    public async Task<IActionResult> PayEWallet(string id)
     {
         var (result, invoice) = await TryGetAuthorizedInvoiceAsync(id);
         if (result is not null)
@@ -142,7 +142,7 @@ public class PaymentsController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ConfirmEWallet(int id)
+    public async Task<IActionResult> ConfirmEWallet(string id)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -174,7 +174,7 @@ public class PaymentsController : Controller
         return RedirectToAction(nameof(Receipt), new { id });
     }
 
-    public async Task<IActionResult> Receipt(int id)
+    public async Task<IActionResult> Receipt(string id)
     {
         var (result, invoice) = await TryGetAuthorizedInvoiceAsync(id, includePayments: true);
         if (result is not null)
@@ -190,7 +190,7 @@ public class PaymentsController : Controller
         return View(invoice!);
     }
 
-    public async Task<IActionResult> RefundReceipt(int id)
+    public async Task<IActionResult> RefundReceipt(string id)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -324,7 +324,7 @@ public class PaymentsController : Controller
         });
     }
 
-    private async Task<(IActionResult? Result, Invoice? Invoice)> TryGetAuthorizedInvoiceAsync(int id, bool includePayments = false)
+    private async Task<(IActionResult? Result, Invoice? Invoice)> TryGetAuthorizedInvoiceAsync(string id, bool includePayments = false)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)

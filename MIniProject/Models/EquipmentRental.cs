@@ -5,16 +5,19 @@ namespace MIniProject.Models;
 
 public class EquipmentRental
 {
-    public int Id { get; set; }
+    [StringLength(16)]
+    public string Id { get; set; } = string.Empty;
 
     [Required]
     public string MemberId { get; set; } = string.Empty;
     public ApplicationUser? Member { get; set; }
 
-    public int InventoryItemId { get; set; }
+    [StringLength(16)]
+    public string InventoryItemId { get; set; } = string.Empty;
     public InventoryItem? InventoryItem { get; set; }
 
-    public int? BookingId { get; set; }
+    [StringLength(16)]
+    public string? BookingId { get; set; }
     public Booking? Booking { get; set; }
 
     [Range(1, 100)]
