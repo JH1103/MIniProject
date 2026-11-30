@@ -18,6 +18,8 @@
   --muted-soft: rgba(20, 35, 28, 0.55);
   --nav-link: rgba(20, 35, 28, 0.78);
   --nav-user: rgba(20, 35, 28, 0.7);
+  --text-accent: var(--forest);
+  --text-accent-strong: var(--lagoon);
   --surface: rgba(255, 255, 255, 0.78);
   --surface-strong: rgba(255, 255, 255, 0.86);
   --surface-solid: #ffffff;
@@ -43,21 +45,26 @@
 }
 
 [data-theme="dark"] {
-  --ink: #e6f1eb;
+  /* Body/heading ink stays bright; muted tokens sit clearly below it. */
+  --ink: #f2f7f4;
+  /* Brand fills stay mid/deep green so primary buttons keep punch. */
   --forest: #3f8f6f;
-  --forest-deep: #b7e2cb;
+  --forest-deep: #c5ead4;
   --lagoon: #45a892;
+  /* Brighter text greens for links, prices, badges (not used as button fills). */
+  --text-accent: #8fd4b4;
+  --text-accent-strong: #a8e0c6;
   --sand: #1a2a22;
   --mist: #14201a;
   --accent: #d4b56a;
   --accent-strong: #c4a35a;
   --danger: #e08a7a;
-  --card-line: rgba(230, 241, 235, 0.12);
+  --card-line: rgba(242, 247, 244, 0.14);
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
-  --muted: rgba(230, 241, 235, 0.68);
-  --muted-soft: rgba(230, 241, 235, 0.52);
-  --nav-link: rgba(230, 241, 235, 0.82);
-  --nav-user: rgba(230, 241, 235, 0.72);
+  --muted: rgba(242, 247, 244, 0.86);
+  --muted-soft: rgba(242, 247, 244, 0.74);
+  --nav-link: rgba(242, 247, 244, 0.92);
+  --nav-user: rgba(242, 247, 244, 0.84);
   --surface: rgba(22, 36, 30, 0.88);
   --surface-strong: rgba(26, 42, 34, 0.94);
   --surface-solid: #1a2a22;
@@ -67,18 +74,22 @@
   --footer-bg: rgba(14, 24, 19, 0.72);
   --drawer-bg: rgba(18, 30, 24, 0.96);
   --control-bg: rgba(26, 42, 34, 0.92);
-  --control-border: rgba(159, 212, 184, 0.28);
-  --input-border: rgba(230, 241, 235, 0.18);
+  --control-border: rgba(159, 212, 184, 0.34);
+  --input-border: rgba(242, 247, 244, 0.22);
   --input-readonly-bg: #24362d;
   --page-bg:
     radial-gradient(circle at top left, rgba(61, 143, 111, 0.18), transparent 30%),
     linear-gradient(180deg, #0e1612 0%, #14201a 48%, #1a2a22 100%);
-  --chart-fg: #e6f1eb;
-  --chart-grid: rgba(230, 241, 235, 0.1);
+  --chart-fg: #f2f7f4;
+  --chart-grid: rgba(242, 247, 244, 0.12);
   --chart-border: #1a2a22;
   --table-color: var(--ink);
   --bs-body-color: var(--ink);
   --bs-body-bg: transparent;
+  --bs-secondary-color: var(--muted);
+  --bs-tertiary-color: var(--muted-soft);
+  --bs-link-color: var(--text-accent);
+  --bs-link-hover-color: var(--text-accent-strong);
   color-scheme: dark;
 }
 
@@ -100,8 +111,8 @@ h1, h2, h3, .display, .brand-mark {
   letter-spacing: -0.02em;
 }
 
-a { color: var(--forest); text-decoration: none; }
-a:hover { color: var(--lagoon); }
+a { color: var(--text-accent); text-decoration: none; }
+a:hover { color: var(--text-accent-strong); }
 
 .site-header {
   position: sticky;
@@ -1858,11 +1869,11 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   }
 }
 
-/* Dark theme: keep branded dark surfaces intact; tweak Bootstrap alerts / badges */
+/* Dark theme: keep branded dark surfaces intact; raise secondary text contrast */
 [data-theme="dark"] .alert-success {
   background-color: rgba(61, 143, 111, 0.18);
   border-color: rgba(61, 143, 111, 0.35);
-  color: #b7e2cb;
+  color: #c5ead4;
 }
 [data-theme="dark"] .alert-warning {
   background-color: rgba(196, 163, 90, 0.18);
@@ -1874,6 +1885,11 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   border-color: rgba(224, 138, 122, 0.4);
   color: #f0b4a8;
 }
+[data-theme="dark"] .badge-soft {
+  background: rgba(143, 212, 180, 0.18);
+  color: var(--text-accent-strong);
+  border: 1px solid rgba(143, 212, 180, 0.28);
+}
 [data-theme="dark"] .badge-warn {
   background: rgba(196, 163, 90, 0.22);
   color: #e6d09a;
@@ -1881,8 +1897,26 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 [data-theme="dark"] .slot.is-pending {
   color: #e6d09a;
 }
+[data-theme="dark"] .slot.is-available {
+  color: var(--text-accent);
+}
 [data-theme="dark"] .btn-current-plan {
   color: #e6d09a;
+}
+[data-theme="dark"] .upgrade-plan-card__price,
+[data-theme="dark"] .stat strong,
+[data-theme="dark"] .admin-facility-card__rate,
+[data-theme="dark"] .plan-compare__table .is-included,
+[data-theme="dark"] .plan-compare__table .is-top {
+  color: var(--text-accent);
+}
+[data-theme="dark"] .plan-compare__table .is-mid {
+  color: var(--text-accent-strong);
+}
+[data-theme="dark"] .form-label,
+[data-theme="dark"] .footer-contact__label,
+[data-theme="dark"] .booking-step-label {
+  color: var(--ink);
 }
 [data-theme="dark"] .modal-content {
   background-color: var(--surface-strong);
@@ -1901,5 +1935,5 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   color: var(--ink);
 }
 [data-theme="dark"] .chart-bar__track {
-  background: rgba(230, 241, 235, 0.1);
+  background: rgba(242, 247, 244, 0.12);
 }
