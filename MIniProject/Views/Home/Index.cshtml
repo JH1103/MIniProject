@@ -8,10 +8,13 @@
     var isMemberWelcome = showWelcome && welcomeRole == AppRoles.Member;
     var memberCard = ViewBag.MemberCard as MemberDigitalCardViewModel;
     var hasActiveMembership = ViewBag.HasActiveMembership as bool? == true;
+    var staffToday = ViewBag.TodayBookings as List<Booking> ?? new();
+    var staffPending = ViewBag.PendingApprovals as List<Booking> ?? new();
+    var staffFacilities = ViewBag.FacilityStatus as List<Facility> ?? new();
 }
 
-<section class="hero@(isMemberWelcome ? " hero--member" : null)">
-    <div class="container hero__content@(isMemberWelcome ? " hero__content--split" : null)">
+<section class="hero@(isMemberWelcome ? " hero--member" : isStaffWelcome ? " hero--staff" : null)">
+    <div class="container hero__content@(isMemberWelcome || isStaffWelcome ? " hero__content--split" : null)">
         @if (isMemberWelcome)
         {
             <div class="hero__copy">
@@ -43,14 +46,32 @@
                 }
             </div>
         }
-        else if (showWelcome)
+        else if (isStaffWelcome)
         {
-            <span class="hero__eyebrow">Staff portal</span>
-            <h1>Welcome, @welcomeName</h1>
-            <p>Jump into today’s operations — check-ins, membership lookups and the staff dashboard.</p>
-            <div class="hero__actions">
-                <a class="btn btn-primary" asp-controller="Staff" asp-action="CheckIn">Staff operations</a>
-                <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" asp-controller="Staff" asp-action="Index">Staff dashboard</a>
+            <div class="hero__copy">
+                <span class="hero__eyebrow">Staff portal</span>
+                <h1>Welcome, @welcomeName</h1>
+                <p>Today’s operations overview is below — jump to check-in when members arrive.</p>
+                <div class="hero__actions">
+                    <a class="btn btn-primary" asp-controller="Staff" asp-action="CheckIn">Staff operations</a>
+                    <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" href="#staff-dashboard">Staff dashboard</a>
+                </div>
+            </div>
+            <div class="hero__aside">
+                <div class="hero__staff-stats" aria-label="Staff overview snapshot">
+                    <div class="hero__staff-stat">
+                        <span>Today’s bookings</span>
+                        <strong>@staffToday.Count</strong>
+                    </div>
+                    <div class="hero__staff-stat">
+                        <span>Pending approvals</span>
+                        <strong>@staffPending.Count</strong>
+                    </div>
+                    <div class="hero__staff-stat">
+                        <span>Facilities online</span>
+                        <strong>@staffFacilities.Count(f => f.Status == FacilityStatus.Available)</strong>
+                    </div>
+                </div>
             </div>
         }
         else
@@ -65,6 +86,15 @@
         }
     </div>
 </section>
+
+@if (isStaffWelcome)
+{
+    <section class="section" id="staff-dashboard">
+        <div class="container">
+            <partial name="_StaffDashboardOverview" />
+        </div>
+    </section>
+}
 
 @* Staff do not browse the public facilities catalogue; keep featured tiles for guests and members. *@
 @if (!isStaffWelcome)

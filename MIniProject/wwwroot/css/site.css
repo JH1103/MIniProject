@@ -673,6 +673,72 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   max-width: none;
 }
 
+/* Compact staff welcome: welcome + CTAs left, snapshot stats right */
+.hero--staff {
+  min-height: 0;
+  align-items: center;
+  overflow: visible;
+}
+.hero--staff .hero__content--split {
+  max-width: 1140px;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 1.75rem 2.5rem;
+  align-items: center;
+  padding: 2.25rem 1.5rem 2.5rem;
+}
+.hero--staff .hero__copy {
+  max-width: 34rem;
+  animation: rise-in 0.8s ease both;
+}
+.hero--staff .hero__aside {
+  justify-self: end;
+  width: min(100%, 420px);
+  animation: rise-in 0.9s ease both;
+}
+.hero--staff h1 {
+  font-size: clamp(2rem, 4.2vw, 3rem);
+  line-height: 1.05;
+  margin-bottom: 0.7rem;
+}
+.hero--staff p {
+  font-size: 1.02rem;
+  margin-bottom: 0;
+}
+.hero--staff .hero__actions {
+  margin-top: 1.15rem;
+}
+.hero--staff .hero__eyebrow {
+  margin-bottom: 0.7rem;
+}
+.hero__staff-stats {
+  display: grid;
+  gap: 0.75rem;
+}
+.hero__staff-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.95rem 1.15rem;
+  border-radius: 16px;
+  background: rgba(12, 28, 22, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f7fbf8;
+  backdrop-filter: blur(6px);
+}
+.hero__staff-stat span {
+  font-size: 0.92rem;
+  opacity: 0.94;
+}
+.hero__staff-stat strong {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1;
+  color: #fff;
+}
+
 .section {
   padding: 4.5rem 0;
 }
@@ -1875,12 +1941,14 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 
 @media (max-width: 768px) {
   .hero__content { padding: 3.5rem 0 3rem; }
-  .hero--member .hero__content--split {
+  .hero--member .hero__content--split,
+  .hero--staff .hero__content--split {
     grid-template-columns: 1fr;
     padding: 1.85rem 1.15rem 2.5rem;
     gap: 1.35rem;
   }
-  .hero--member .hero__aside {
+  .hero--member .hero__aside,
+  .hero--staff .hero__aside {
     justify-self: stretch;
     width: 100%;
   }
