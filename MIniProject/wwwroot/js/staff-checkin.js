@@ -72,5 +72,20 @@
 
   startBtn.addEventListener('click', startCamera);
   stopBtn.addEventListener('click', () => stopCamera().catch(() => {}));
-  startCamera();
+
+  const clearancePanel = document.querySelector('[data-staff-op="clearance"]');
+  const isClearanceVisible = () => !clearancePanel || !clearancePanel.hidden;
+
+  document.addEventListener('staff-ops:change', (event) => {
+    const op = event?.detail?.op;
+    if (op === 'clearance') {
+      if (isClearanceVisible() && !running) startCamera();
+      return;
+    }
+    stopCamera().catch(() => {});
+  });
+
+  if (isClearanceVisible()) {
+    startCamera();
+  }
 })();
