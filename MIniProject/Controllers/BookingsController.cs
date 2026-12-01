@@ -68,7 +68,6 @@ public class BookingsController : Controller
             FacilityImageUrl = facility.ImageUrl,
             BookingMode = facility.BookingMode,
             HourlyRate = facility.HourlyRate,
-            MaxGuests = subscription.MembershipPlan.MaxGuestsPerBooking,
             MemberDisplayName = user.FullName,
             MembershipPlanName = subscription.MembershipPlan.Name,
             DiscountPercent = subscription.MembershipPlan.DiscountPercent,
@@ -92,10 +91,7 @@ public class BookingsController : Controller
                     Quantity = i.Quantity,
                     Condition = i.Condition.ToString(),
                     DailyFee = EquipmentPricing.FeePerUnitPerDay
-                }).ToList(),
-            Guests = Enumerable.Range(0, Math.Min(subscription.MembershipPlan.MaxGuestsPerBooking, 4))
-                .Select(_ => new GuestInputModel())
-                .ToList()
+                }).ToList()
         };
 
         return View(model);
@@ -139,7 +135,6 @@ public class BookingsController : Controller
             model.FacilityId,
             startLocal,
             endLocal,
-            model.Guests.Select(g => (g.FullName ?? string.Empty, g.IdentificationNumber, g.Phone)),
             notes,
             model.IsRecurring,
             selectedEquipmentIds);
@@ -188,7 +183,6 @@ public class BookingsController : Controller
         var booking = await _db.Bookings
             .Include(b => b.Facility)
             .Include(b => b.Invoice)
-            .Include(b => b.Guests).ThenInclude(bg => bg.Guest)
             .Include(b => b.EquipmentRentals).ThenInclude(r => r.InventoryItem)
             .FirstOrDefaultAsync(b => b.Id == id);
 
@@ -229,7 +223,6 @@ public class BookingsController : Controller
 
         var booking = await _db.Bookings
             .Include(b => b.Facility)!.ThenInclude(f => f!.InventoryItems)
-            .Include(b => b.Guests).ThenInclude(g => g.Guest)
             .FirstOrDefaultAsync(b => b.Id == id);
 
         if (booking is null)
@@ -273,7 +266,6 @@ public class BookingsController : Controller
             FacilityImageUrl = booking.Facility?.ImageUrl,
             BookingMode = booking.Facility?.BookingMode ?? BookingMode.InstantConfirmation,
             HourlyRate = booking.Facility?.HourlyRate ?? 0,
-            MaxGuests = subscription.MembershipPlan.MaxGuestsPerBooking,
             MemberDisplayName = user.FullName,
             MembershipPlanName = subscription.MembershipPlan.Name,
             DiscountPercent = subscription.MembershipPlan.DiscountPercent,
@@ -287,19 +279,8 @@ public class BookingsController : Controller
                 End = s.End.ToString("HH:mm"),
                 Available = s.Available || (s.Start.ToString("HH:mm") == booking.StartUtc.ToLocalTime().ToString("HH:mm")),
                 State = s.State
-            }).ToList(),
-            Guests = booking.Guests.Select(g => new GuestInputModel
-            {
-                FullName = g.Guest?.FullName,
-                IdentificationNumber = g.Guest?.IdentificationNumber,
-                Phone = g.Guest?.Phone
             }).ToList()
         };
-
-        if (model.Guests.Count == 0)
-        {
-            model.Guests = [new GuestInputModel()];
-        }
 
         ViewBag.BookingId = booking.Id;
         return View(model);
@@ -330,7 +311,6 @@ public class BookingsController : Controller
             user.Id,
             startLocal,
             endLocal,
-            model.Guests.Select(g => (g.FullName ?? string.Empty, g.IdentificationNumber, g.Phone)),
             notes);
 
         TempData[ok ? "Success" : "Error"] = ok ? "Booking updated." : error;
@@ -358,7 +338,6 @@ public class BookingsController : Controller
     {
         var booking = await _db.Bookings
             .Include(b => b.Invoice)
-            .Include(b => b.Guests)
             .Include(b => b.EquipmentRentals)
             .FirstOrDefaultAsync(b => b.Id == id);
         if (booking is null)
@@ -372,7 +351,6 @@ public class BookingsController : Controller
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        _db.BookingGuests.RemoveRange(booking.Guests);
         foreach (var rental in booking.EquipmentRentals)
         {
             rental.BookingId = null;

@@ -9,10 +9,8 @@ public enum StaffActivityActionType
     All = 0,
     [Display(Name = "Member check-in")]
     MemberCheckIn = 1,
-    [Display(Name = "Guest check-in")]
-    GuestCheckIn = 2,
     [Display(Name = "Equipment taken")]
-    EquipmentPickup = 3
+    EquipmentPickup = 2
 }
 
 public class StaffActivityFilterViewModel
@@ -56,6 +54,5 @@ public class StaffActivityReportViewModel
     public List<StaffActivityRowViewModel> Rows { get; set; } = [];
     public int TotalCount => Rows.Count;
     public int MemberCheckInCount { get; set; }
-    public int GuestCheckInCount { get; set; }
     public int EquipmentPickupCount { get; set; }
 }

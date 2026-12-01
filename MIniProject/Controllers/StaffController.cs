@@ -127,27 +127,20 @@ public class StaffController : Controller
 
         var normalizedAction = (actionType ?? "lookup").Trim().ToLowerInvariant();
 
-        if (MemberPassHelper.TryParseUserId(passCode, out var memberId))
+        if (!MemberPassHelper.TryParseUserId(passCode, out var memberId))
         {
-            if (normalizedAction is "in" or "out")
-            {
-                await HandleMemberCheckInAsync(memberId, normalizedAction, user.Id, bookingId);
-            }
-            else
-            {
-                await BuildMemberPreviewAsync(memberId, passCode.Trim());
-            }
+            TempData["Error"] = "Member digital card not recognised. Guest visitor passes are no longer supported.";
+            await PopulateCheckInViewAsync(tab ?? "clearance");
+            return View();
+        }
+
+        if (normalizedAction is "in" or "out")
+        {
+            await HandleMemberCheckInAsync(memberId, normalizedAction, user.Id, bookingId);
         }
         else
         {
-            if (normalizedAction is "in" or "out")
-            {
-                await HandleGuestPassCheckInAsync(passCode, normalizedAction, user.Id);
-            }
-            else
-            {
-                await BuildGuestPreviewAsync(passCode);
-            }
+            await BuildMemberPreviewAsync(memberId, passCode.Trim());
         }
 
         await PopulateCheckInViewAsync(tab ?? "clearance");
@@ -193,129 +186,6 @@ public class StaffController : Controller
         ViewBag.LastMember = member;
         ViewBag.LastMemberPlan = activeSub.MembershipPlan?.Name;
         // Preview panel already shows prompt/block reason — avoid duplicate flash banners.
-    }
-
-    private async Task BuildGuestPreviewAsync(string passCode)
-    {
-        var pass = await _db.VisitorPasses
-            .Include(p => p.Guest)
-            .Include(p => p.Booking)!.ThenInclude(b => b!.Facility)
-            .Include(p => p.CheckIns)
-            .FirstOrDefaultAsync(p => p.PassCode == passCode.Trim().ToUpperInvariant());
-
-        if (pass is null)
-        {
-            TempData["Error"] = "Visitor pass or member card not found.";
-            return;
-        }
-
-        if (pass.IsRevoked || DateTime.UtcNow < pass.ValidFrom || DateTime.UtcNow > pass.ValidTo)
-        {
-            TempData["Error"] = "Pass is not valid at this time.";
-            ViewBag.LastGuestPass = pass;
-            return;
-        }
-
-        var alreadyIn = pass.CheckIns.Any(c => c.CheckedOutAt == null);
-        var bookings = new List<Booking>();
-        if (pass.Booking is not null && pass.Booking.Status != BookingStatus.Cancelled)
-        {
-            bookings.Add(pass.Booking);
-        }
-
-        var (canCheckIn, selectedBooking, blockReason, prompt) = EvaluateCheckInWindow(bookings, requireToday: true);
-
-        ViewBag.ScanPreview = new CheckInPreviewViewModel
-        {
-            PassCode = pass.PassCode,
-            IsMember = false,
-            DisplayName = pass.Guest?.FullName ?? "Guest",
-            Identification = pass.Guest?.IdentificationNumber,
-            AlreadyInside = alreadyIn,
-            CanCheckIn = canCheckIn && !alreadyIn,
-            BlockReason = alreadyIn ? "Guest is already checked in." : blockReason,
-            PromptMessage = alreadyIn ? null : prompt,
-            SelectedBookingId = selectedBooking?.Id ?? pass.BookingId,
-            TodayBookings = bookings.Select(ToBookingRow).ToList()
-        };
-
-        ViewBag.LastGuestPass = pass;
-        // Preview panel already shows prompt/block reason — avoid duplicate flash banners.
-    }
-
-    private async Task HandleGuestPassCheckInAsync(string passCode, string actionType, string staffUserId)
-    {
-        var pass = await _db.VisitorPasses
-            .Include(p => p.Guest)
-            .Include(p => p.Booking)!.ThenInclude(b => b!.Facility)
-            .Include(p => p.CheckIns)
-            .FirstOrDefaultAsync(p => p.PassCode == passCode.Trim().ToUpperInvariant());
-
-        if (pass is null)
-        {
-            TempData["Error"] = "Visitor pass or member card not found.";
-            return;
-        }
-
-        if (pass.IsRevoked || DateTime.UtcNow < pass.ValidFrom || DateTime.UtcNow > pass.ValidTo)
-        {
-            TempData["Error"] = "Pass is not valid at this time.";
-            ViewBag.LastGuestPass = pass;
-            return;
-        }
-
-        if (string.Equals(actionType, "out", StringComparison.OrdinalIgnoreCase))
-        {
-            var open = pass.CheckIns.OrderByDescending(c => c.CheckedInAt).FirstOrDefault(c => c.CheckedOutAt == null);
-            if (open is null)
-            {
-                TempData["Error"] = "No open check-in found for this pass.";
-            }
-            else
-            {
-                open.CheckedOutAt = DateTime.UtcNow;
-                open.CheckedOutByUserId = staffUserId;
-                open.CheckedOutByName = await ResolveStaffNameAsync(staffUserId);
-                open.Status = ClearanceStatus.CheckedOut;
-                await _db.SaveChangesAsync();
-                TempData["Success"] = $"Checked out guest {pass.Guest?.FullName}.";
-            }
-
-            ViewBag.LastGuestPass = pass;
-            return;
-        }
-
-        var bookings = pass.Booking is not null && pass.Booking.Status != BookingStatus.Cancelled
-            ? new List<Booking> { pass.Booking }
-            : [];
-        var (canCheckIn, _, blockReason, prompt) = EvaluateCheckInWindow(bookings, requireToday: true);
-        if (!canCheckIn)
-        {
-            TempData[string.IsNullOrWhiteSpace(prompt) ? "Error" : "Warning"] = prompt ?? blockReason ?? "Check-in not allowed.";
-            await BuildGuestPreviewAsync(passCode);
-            return;
-        }
-
-        if (pass.CheckIns.Any(c => c.CheckedOutAt == null))
-        {
-            TempData["Error"] = "Guest is already checked in.";
-            await BuildGuestPreviewAsync(passCode);
-            return;
-        }
-
-        var staffName = await ResolveStaffNameAsync(staffUserId);
-        _db.CheckInRecords.Add(new CheckInRecord
-        {
-            VisitorPassId = pass.Id,
-            CheckedInAt = DateTime.UtcNow,
-            CheckedInByUserId = staffUserId,
-            CheckedInByName = staffName,
-            Status = ClearanceStatus.UsingFacility
-        });
-        await _db.SaveChangesAsync();
-        TempData["Success"] = $"Checked in guest {pass.Guest?.FullName} for {pass.Booking?.Facility?.Name ?? "facility"}.";
-        ViewBag.LastGuestPass = pass;
-        ViewBag.ScanPreview = null;
     }
 
     private async Task HandleMemberCheckInAsync(string memberId, string actionType, string staffUserId, string? bookingId)
@@ -540,14 +410,6 @@ public class StaffController : Controller
             .OrderBy(b => b.StartUtc)
             .ToListAsync();
 
-        ViewBag.InsideGuests = await _db.CheckInRecords
-            .Include(c => c.VisitorPass)!.ThenInclude(p => p!.Guest)
-            .Include(c => c.VisitorPass)!.ThenInclude(p => p!.Booking)!.ThenInclude(b => b!.Facility)
-            .Where(c => c.CheckedOutAt == null)
-            .OrderByDescending(c => c.CheckedInAt)
-            .Take(30)
-            .ToListAsync();
-
         ViewBag.InsideMembers = await _db.MemberCheckIns
             .Include(c => c.Member)
             .Include(c => c.Facility)
@@ -555,13 +417,6 @@ public class StaffController : Controller
             .Where(c => c.CheckedOutAt == null)
             .OrderByDescending(c => c.CheckedInAt)
             .Take(30)
-            .ToListAsync();
-
-        ViewBag.DemoPasses = await _db.VisitorPasses
-            .Include(p => p.Guest)
-            .Where(p => !p.IsRevoked && p.ValidTo >= DateTime.UtcNow)
-            .OrderByDescending(p => p.ValidFrom)
-            .Take(3)
             .ToListAsync();
     }
 }
