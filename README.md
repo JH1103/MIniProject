@@ -42,13 +42,19 @@ Facility hourly rates range from member-included (pool/gym) to sports courts (~R
 
 ## Demo accounts
 
-| Role | Email | Password |
-|------|-------|----------|
-| Member | `member@kotapermai.local` | `Member@12345` |
-| Staff | `staff@kotapermai.local` | `Staff@12345` |
-| Administrator | `admin@kotapermai.local` | `Admin@12345` |
+Seeded on every startup (idempotent). After a DB recreate (e.g. prefixed-ID migration), these are restored automatically.
 
-Legacy `@clubhouse.local` accounts still work.
+| Role | Email | Password | Typical Id |
+|------|-------|----------|------------|
+| Administrator | `admin@kotapermai.local` | `Admin@12345` | `A0001` |
+| Staff | `staff@kotapermai.local` | `Staff@12345` | `S0001` |
+| Member (Family) | `member@kotapermai.local` | `Member@12345` | `M0001` |
+| Member (Individual) | `member2@kotapermai.local` | `Member@12345` | `M0002` |
+| Member (Premium) | `member3@kotapermai.local` | `Member@12345` | `M0003` |
+
+Legacy `@clubhouse.local` admin/staff/member accounts still work with the same passwords.
+
+Facilities (`F0001`…), membership plans (`P0001`…), and equipment catalog are also reseeded when empty.
 
 ## Prefixed primary keys
 

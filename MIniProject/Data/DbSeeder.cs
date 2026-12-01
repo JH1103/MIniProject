@@ -38,14 +38,17 @@ public static class DbSeeder
             }
         }
 
-        if (!db.SystemSettings.Any())
+        if (!await db.SystemSettings.AnyAsync())
         {
-            db.SystemSettings.AddRange(
-                new SystemSetting { Key = "RefundFullHours", Value = "48" },
-                new SystemSetting { Key = "RefundHalfHours", Value = "24" },
-                new SystemSetting { Key = "ClubhouseName", Value = ClubName },
-                new SystemSetting { Key = "Currency", Value = "MYR" }
-            );
+            // Pre-assign Ids before AddRange — blank string PKs collide in EF's identity map.
+            var settings = new[]
+            {
+                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "RefundFullHours", Value = "48" },
+                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "RefundHalfHours", Value = "24" },
+                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "ClubhouseName", Value = ClubName },
+                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "Currency", Value = "MYR" }
+            };
+            db.SystemSettings.AddRange(settings);
         }
         else
         {
@@ -56,27 +59,30 @@ public static class DbSeeder
             }
         }
 
-        await SeedMembershipPlansAsync(db);
-        await SeedKotaPermaiFacilitiesAsync(db);
-        await SeedEquipmentCatalogAsync(db);
-        await EnsureFacilityInventoryAsync(db);
-        await BackfillEquipmentCatalogAsync(db);
+        await SeedMembershipPlansAsync(db, ids);
+        await SeedKotaPermaiFacilitiesAsync(db, ids);
+        await SeedEquipmentCatalogAsync(db, ids);
+        await EnsureFacilityInventoryAsync(db, ids);
+        await BackfillEquipmentCatalogAsync(db, ids);
 
-        if (!db.Announcements.Any())
+        if (!await db.Announcements.AnyAsync())
         {
             db.Announcements.AddRange(
                 new Announcement
                 {
+                    Id = ids.Next(EntityCodePrefixes.Announcement),
                     Title = "Online facility booking is live",
                     Body = "Kota Permai members can now reserve sports courts, pools, driving range bays, function rooms and more online."
                 },
                 new Announcement
                 {
+                    Id = ids.Next(EntityCodePrefixes.Announcement),
                     Title = "Lap pool morning lanes",
                     Body = "Olympic-sized lap pool lanes are reserved for members on weekdays from 6:30 AM to 8:00 AM. Please book ahead."
                 },
                 new Announcement
                 {
+                    Id = ids.Next(EntityCodePrefixes.Announcement),
                     Title = "Permai Ballroom bookings",
                     Body = "Banquet and wedding bookings for Permai Ballroom require staff approval. Submit your request online and our team will confirm."
                 }
@@ -93,6 +99,7 @@ public static class DbSeeder
 
         await db.SaveChangesAsync();
 
+        // Demo accounts (prefixed AspNetUsers Ids: A#### / S#### / M####).
         await EnsureUserAsync(userManager, db, ids,
             email: "admin@kotapermai.local",
             fullName: "System Administrator",
@@ -114,27 +121,54 @@ public static class DbSeeder
             role: AppRoles.Member,
             planName: "Family");
 
+        // Extra sample members across plans so booking/member lists are non-empty after DB recreate.
+        await EnsureUserAsync(userManager, db, ids,
+            email: "member2@kotapermai.local",
+            fullName: "Daniel Tan",
+            password: "Member@12345",
+            role: AppRoles.Member,
+            planName: "Individual");
+
+        await EnsureUserAsync(userManager, db, ids,
+            email: "member3@kotapermai.local",
+            fullName: "Mei Ling Wong",
+            password: "Member@12345",
+            role: AppRoles.Member,
+            planName: "Premium");
+
         // Keep legacy demo emails working for existing docs/tests.
         await EnsureUserAsync(userManager, db, ids,
             email: "admin@clubhouse.local",
-            fullName: "System Administrator",
+            fullName: "System Administrator (Legacy)",
             password: "Admin@12345",
             role: AppRoles.Administrator,
             planName: null);
 
         await EnsureUserAsync(userManager, db, ids,
             email: "staff@clubhouse.local",
-            fullName: "Clubhouse Staff",
+            fullName: "Clubhouse Staff (Legacy)",
             password: "Staff@12345",
             role: AppRoles.Staff,
             planName: null);
 
         await EnsureUserAsync(userManager, db, ids,
             email: "member@clubhouse.local",
-            fullName: "Aisha Rahman",
+            fullName: "Aisha Rahman (Legacy)",
             password: "Member@12345",
             role: AppRoles.Member,
             planName: "Family");
+
+        var facilityCount = await db.Facilities.CountAsync();
+        var memberCount = await userManager.GetUsersInRoleAsync(AppRoles.Member);
+        var staffCount = await userManager.GetUsersInRoleAsync(AppRoles.Staff);
+        var adminCount = await userManager.GetUsersInRoleAsync(AppRoles.Administrator);
+        logger.LogInformation(
+            "Seed complete: facilities={Facilities}, plans={Plans}, members={Members}, staff={Staff}, admins={Admins}",
+            facilityCount,
+            await db.MembershipPlans.CountAsync(),
+            memberCount.Count,
+            staffCount.Count,
+            adminCount.Count);
     }
 
     /// <summary>
@@ -191,7 +225,7 @@ public static class DbSeeder
         await db.Database.EnsureDeletedAsync();
     }
 
-    private static async Task SeedMembershipPlansAsync(ApplicationDbContext db)
+    private static async Task SeedMembershipPlansAsync(ApplicationDbContext db, PrefixedIdGenerator ids)
     {
         // Fees aligned with Kota Permai published membership figures
         // (approx. RM7,000 yearly renewal / RM35,000 individual joining).
@@ -232,6 +266,11 @@ public static class DbSeeder
         var existing = await db.MembershipPlans.ToListAsync();
         if (!existing.Any())
         {
+            foreach (var plan in plans)
+            {
+                plan.Id = ids.Next(EntityCodePrefixes.MembershipPlan);
+            }
+
             db.MembershipPlans.AddRange(plans);
             await db.SaveChangesAsync();
             return;
@@ -242,6 +281,7 @@ public static class DbSeeder
             var match = existing.FirstOrDefault(p => p.Name == plan.Name);
             if (match is null)
             {
+                plan.Id = ids.Next(EntityCodePrefixes.MembershipPlan);
                 db.MembershipPlans.Add(plan);
                 continue;
             }
@@ -257,9 +297,10 @@ public static class DbSeeder
         await db.SaveChangesAsync();
     }
 
-    private static async Task SeedKotaPermaiFacilitiesAsync(ApplicationDbContext db)
+    private static async Task SeedKotaPermaiFacilitiesAsync(ApplicationDbContext db, PrefixedIdGenerator ids)
     {
         var desired = CreateKotaPermaiFacilities();
+        AssignFacilityGraphIds(desired, ids);
         var existing = await db.Facilities.Include(f => f.InventoryItems).ToListAsync();
 
         // Replace placeholder Greenwood facilities with Kota Permai catalogue.
@@ -308,6 +349,27 @@ public static class DbSeeder
         }
 
         await db.SaveChangesAsync();
+    }
+
+    private static void AssignFacilityGraphIds(IEnumerable<Facility> facilities, PrefixedIdGenerator ids)
+    {
+        foreach (var facility in facilities)
+        {
+            if (string.IsNullOrWhiteSpace(facility.Id))
+            {
+                facility.Id = ids.Next(EntityCodePrefixes.Facility);
+            }
+
+            foreach (var item in facility.InventoryItems)
+            {
+                if (string.IsNullOrWhiteSpace(item.Id))
+                {
+                    item.Id = ids.Next(EntityCodePrefixes.InventoryItem);
+                }
+
+                item.FacilityId = facility.Id;
+            }
+        }
     }
 
     private static List<Facility> CreateKotaPermaiFacilities() =>
@@ -637,6 +699,7 @@ public static class DbSeeder
         {
             db.Subscriptions.Add(new Subscription
             {
+                Id = ids.Next(EntityCodePrefixes.Subscription),
                 UserId = user.Id,
                 MembershipPlanId = plan.Id,
                 StartDate = DateTime.UtcNow.Date,
@@ -918,7 +981,7 @@ public static class DbSeeder
     /// Seeds the club-wide equipment catalog with typical Kota Permai facility
     /// rentables (sports, golf, pool, gym, banquet, meeting). Idempotent by name.
     /// </summary>
-    private static async Task SeedEquipmentCatalogAsync(ApplicationDbContext db)
+    private static async Task SeedEquipmentCatalogAsync(ApplicationDbContext db, PrefixedIdGenerator ids)
     {
         var desired = CreateEquipmentCatalogEntries();
         var existing = await db.EquipmentCatalogEntries.ToListAsync();
@@ -941,6 +1004,7 @@ public static class DbSeeder
                 continue;
             }
 
+            entry.Id = ids.Next(EntityCodePrefixes.Equipment);
             db.EquipmentCatalogEntries.Add(entry);
             byName[entry.Name] = entry;
         }
@@ -1010,7 +1074,7 @@ public static class DbSeeder
     /// Ensures each seeded facility has its expected rentable inventory rows
     /// (adds missing names only; does not overwrite existing quantities).
     /// </summary>
-    private static async Task EnsureFacilityInventoryAsync(ApplicationDbContext db)
+    private static async Task EnsureFacilityInventoryAsync(ApplicationDbContext db, PrefixedIdGenerator ids)
     {
         var desiredByFacility = CreateKotaPermaiFacilities()
             .ToDictionary(f => f.Name, f => f.InventoryItems.ToList(), StringComparer.OrdinalIgnoreCase);
@@ -1036,6 +1100,7 @@ public static class DbSeeder
 
                 db.InventoryItems.Add(new InventoryItem
                 {
+                    Id = ids.Next(EntityCodePrefixes.InventoryItem),
                     FacilityId = facility.Id,
                     Name = item.Name,
                     Quantity = item.Quantity,
@@ -1055,7 +1120,7 @@ public static class DbSeeder
     /// Backfills distinct inventory item names into the equipment catalog so
     /// facility inventory can pick from catalog entries.
     /// </summary>
-    private static async Task BackfillEquipmentCatalogAsync(ApplicationDbContext db)
+    private static async Task BackfillEquipmentCatalogAsync(ApplicationDbContext db, PrefixedIdGenerator ids)
     {
         var existingNames = await db.EquipmentCatalogEntries
             .Select(e => e.Name)
@@ -1078,6 +1143,7 @@ public static class DbSeeder
 
             db.EquipmentCatalogEntries.Add(new EquipmentCatalogEntry
             {
+                Id = ids.Next(EntityCodePrefixes.Equipment),
                 Name = trimmed,
                 IsActive = true
             });
