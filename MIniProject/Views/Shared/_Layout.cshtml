@@ -93,14 +93,9 @@
                             {
                                 <li class="nav-item"><a class="nav-link" asp-controller="Member" asp-action="Dashboard">My Dashboard</a></li>
                             }
-                            @if (User.IsInRole(AppRoles.Staff) && !User.IsInRole(AppRoles.Administrator))
-                            {
-                                <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="Index">Staff</a></li>
-                                <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="CheckIn">Staff operations &amp; check-in</a></li>
-                            }
+                            @* Staff dashboard / operations live on Home; omit redundant Staff nav links *@
                             @if (User.IsInRole(AppRoles.Administrator))
                             {
-                                <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="CheckIn">Staff operations &amp; check-in</a></li>
                                 <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Index">Admin governance</a></li>
                                 <li class="nav-item"><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a></li>
                             }
@@ -190,14 +185,9 @@
                     {
                         <li class="nav-item"><a class="nav-link" asp-controller="Member" asp-action="Dashboard">My Dashboard</a></li>
                     }
-                    @if (User.IsInRole(AppRoles.Staff) && !User.IsInRole(AppRoles.Administrator))
-                    {
-                        <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="Index">Staff</a></li>
-                        <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="CheckIn">Staff operations &amp; check-in</a></li>
-                    }
+                    @* Staff dashboard / operations live on Home; omit redundant Staff nav links *@
                     @if (User.IsInRole(AppRoles.Administrator))
                     {
-                        <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="CheckIn">Staff operations &amp; check-in</a></li>
                         <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Index">Admin governance</a></li>
                         <li class="nav-item"><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a></li>
                     }
