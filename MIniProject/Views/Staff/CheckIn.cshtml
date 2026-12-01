@@ -6,10 +6,7 @@
     var pendingCount = (int)(ViewBag.PendingCount ?? 0);
     var pending = ViewBag.PendingApprovals as List<Booking> ?? new();
     var today = ViewBag.TodayBookings as List<Booking> ?? new();
-    var insideGuests = ViewBag.InsideGuests as List<CheckInRecord> ?? new();
     var insideMembers = ViewBag.InsideMembers as List<MemberCheckIn> ?? new();
-    var demoPasses = ViewBag.DemoPasses as List<VisitorPass> ?? new();
-    var lastGuest = ViewBag.LastGuestPass as VisitorPass;
     var lastMember = ViewBag.LastMember as ApplicationUser;
     var preview = ViewBag.ScanPreview as CheckInPreviewViewModel;
     var staffName = User.Identity?.Name ?? "Staff";
@@ -37,7 +34,7 @@
         </div>
 
         <nav class="admin-tabs" aria-label="Staff check-in sections">
-            <a class="@(tab == "clearance" ? "is-active" : null)" asp-action="CheckIn" asp-route-tab="clearance">Visitor QR clearance desk</a>
+            <a class="@(tab == "clearance" ? "is-active" : null)" asp-action="CheckIn" asp-route-tab="clearance">Member QR clearance desk</a>
             <a class="@(tab == "approvals" ? "is-active" : null)" asp-action="CheckIn" asp-route-tab="approvals">Pending facility approvals <span>@pendingCount</span></a>
             <a class="@(tab == "timeline" ? "is-active" : null)" asp-action="CheckIn" asp-route-tab="timeline">Today's clubhouse timeline</a>
         </nav>
@@ -51,7 +48,7 @@
                         <div class="scanner-frame">
                             <div class="scanner-frame__inner scanner-frame__inner--live">
                                 <div id="qrReader" class="qr-reader" aria-label="Webcam QR scanner"></div>
-                                <p id="qrScannerStatus" class="scanner-status">Starting camera… Align guest QR or member digital card within the frame.</p>
+                                <p id="qrScannerStatus" class="scanner-status">Starting camera… Align the member digital card within the frame.</p>
                                 <div class="d-flex flex-wrap gap-2 justify-content-center">
                                     <button type="button" class="btn btn-sm btn-primary" id="qrStartBtn">Start camera</button>
                                     <button type="button" class="btn btn-sm btn-ghost" id="qrStopBtn" hidden>Stop camera</button>
@@ -62,34 +59,14 @@
                         <form asp-action="CheckIn" method="post" class="mt-3" id="checkInForm">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="tab" value="clearance" />
-                            <label class="form-label">Or enter digital pass code / member QR</label>
+                            <label class="form-label">Or enter member digital card QR</label>
                             <div class="d-flex flex-wrap gap-2">
-                                <input class="form-control" name="passCode" id="passCodeInput" placeholder="GC-… or MEM-…" required style="flex:1;min-width:180px" autocomplete="off" value="@(preview?.PassCode ?? string.Empty)" />
+                                <input class="form-control" name="passCode" id="passCodeInput" placeholder="MEM-…" required style="flex:1;min-width:180px" autocomplete="off" value="@(preview?.PassCode ?? string.Empty)" />
                                 <button class="btn btn-primary" name="actionType" value="lookup" type="submit" id="lookupSubmit">Look up</button>
                                 <button class="btn btn-ghost" name="actionType" value="out" type="submit">Check out</button>
                             </div>
                             <p class="small muted mt-2 mb-0">Scan or look up first. Check-in opens 15 minutes before the booking start.</p>
                         </form>
-
-                        @if (demoPasses.Any())
-                        {
-                            <div class="mt-4">
-                                <div class="small text-uppercase muted fw-semibold mb-2">Simulate look-up scan</div>
-                                <div class="d-flex flex-wrap gap-2">
-                                    @foreach (var demo in demoPasses)
-                                    {
-                                        <form asp-action="CheckIn" method="post">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="tab" value="clearance" />
-                                            <input type="hidden" name="passCode" value="@demo.PassCode" />
-                                            <button class="btn btn-sm btn-ghost" name="actionType" value="lookup" type="submit">
-                                                @demo.PassCode (@demo.Guest?.FullName)
-                                            </button>
-                                        </form>
-                                    }
-                                </div>
-                            </div>
-                        }
 
                         @if (preview is not null)
                         {
@@ -97,22 +74,19 @@
                                 <div class="small text-uppercase muted fw-semibold">Scanned details</div>
                                 <strong>@preview.DisplayName</strong>
                                 <div class="small muted">
-                                    @(preview.IsMember ? "Member card" : $"Guest pass · {preview.PassCode}")
+                                    Member card
                                     @if (!string.IsNullOrWhiteSpace(preview.Identification))
                                     {
                                         <span> · @preview.Identification</span>
                                     }
                                 </div>
-                                @if (preview.IsMember)
-                                {
-                                    <div class="small muted">
-                                        Membership plan · @(string.IsNullOrWhiteSpace(preview.PlanName) ? "Unknown" : preview.PlanName)
-                                        @if (preview.PlanValidUntil is DateTime planUntil)
-                                        {
-                                            <span> · active until @planUntil.ToString("dd MMM yyyy")</span>
-                                        }
-                                    </div>
-                                }
+                                <div class="small muted">
+                                    Membership plan · @(string.IsNullOrWhiteSpace(preview.PlanName) ? "Unknown" : preview.PlanName)
+                                    @if (preview.PlanValidUntil is DateTime planUntil)
+                                    {
+                                        <span> · active until @planUntil.ToString("dd MMM yyyy")</span>
+                                    }
+                                </div>
 
                                 <div class="mt-3">
                                     <div class="small text-uppercase muted fw-semibold mb-1">Today's booking(s)</div>
@@ -165,23 +139,15 @@
                                 }
                             </div>
                         }
-                        else if (lastGuest is not null || lastMember is not null)
+                        else if (lastMember is not null)
                         {
                             <div class="mt-3 panel panel--tint">
                                 <div class="small text-uppercase muted fw-semibold">Last scan</div>
-                                @if (lastMember is not null)
+                                <strong>@lastMember.FullName</strong>
+                                <div class="small muted">Member card</div>
+                                @if (ViewBag.LastMemberPlan is string lastPlan && !string.IsNullOrWhiteSpace(lastPlan))
                                 {
-                                    <strong>@lastMember.FullName</strong>
-                                    <div class="small muted">Member card</div>
-                                    @if (ViewBag.LastMemberPlan is string lastPlan && !string.IsNullOrWhiteSpace(lastPlan))
-                                    {
-                                        <div class="small muted">Membership plan · @lastPlan</div>
-                                    }
-                                }
-                                else if (lastGuest is not null)
-                                {
-                                    <strong>@lastGuest.Guest?.FullName</strong>
-                                    <div class="small muted">@lastGuest.PassCode · @lastGuest.Booking?.Facility?.Name</div>
+                                    <div class="small muted">Membership plan · @lastPlan</div>
                                 }
                             </div>
                         }
@@ -250,65 +216,6 @@
                             </div>
                         }
 
-                        <div class="small text-uppercase muted fw-semibold mb-2">Guest passes inside (@insideGuests.Count)</div>
-                        @if (!insideGuests.Any())
-                        {
-                            <p class="muted mb-0">No guest passes checked in.</p>
-                        }
-                        else
-                        {
-                            <div class="table-responsive">
-                                <table class="table clearance-ledger__table mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th>Guest</th>
-                                            <th>Facility</th>
-                                            <th>Status</th>
-                                            <th class="text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                    @foreach (var row in insideGuests)
-                                    {
-                                        var facilityName = row.VisitorPass?.Booking?.Facility?.Name ?? "—";
-                                        var passCode = row.VisitorPass?.PassCode ?? string.Empty;
-                                        <tr>
-                                            <td>
-                                                <div class="fw-semibold">@row.VisitorPass?.Guest?.FullName</div>
-                                                <code class="pass-code" title="@passCode">@passCode</code>
-                                                @if (!string.IsNullOrWhiteSpace(row.VisitorPass?.Guest?.IdentificationNumber))
-                                                {
-                                                    <div class="small muted">@row.VisitorPass?.Guest?.IdentificationNumber</div>
-                                                }
-                                            </td>
-                                            <td>
-                                                @facilityName
-                                                <div class="small muted">Host booking #@row.VisitorPass?.BookingId</div>
-                                            </td>
-                                            <td>
-                                                @if (row.Status == ClearanceStatus.UsingFacility)
-                                                {
-                                                    <span class="badge-warn">Using facility</span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="badge-soft">Checked in</span>
-                                                }
-                                            </td>
-                                            <td class="text-end">
-                                                <form asp-action="CheckIn" method="post">
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="tab" value="clearance" />
-                                                    <input type="hidden" name="passCode" value="@passCode" />
-                                                    <button class="btn btn-sm btn-ghost" name="actionType" value="out" type="submit">Check out</button>
-                                                </form>
-                                            </td>
-                                        </tr>
-                                    }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
                     </div>
                 </div>
             </div>

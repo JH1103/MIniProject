@@ -68,17 +68,6 @@
                     }
                 </ul>
             }
-            @if (Model.Guests.Any())
-            {
-                <hr />
-                <h3 class="h6">Registered guests</h3>
-                <ul>
-                    @foreach (var g in Model.Guests)
-                    {
-                        <li>@g.Guest?.FullName</li>
-                    }
-                </ul>
-            }
             <div class="d-flex flex-wrap gap-2 mt-3">
                 @if (Model.Invoice is not null && Model.Invoice.Status == InvoiceStatus.Unpaid)
                 {

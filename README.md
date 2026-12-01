@@ -76,14 +76,10 @@ Domain entities use human-readable string primary keys: **first letter + zero-pa
 | N | Invoice |
 | T | PaymentTransaction |
 | Q | RefundRequest |
-| V | VisitorPass |
-| C | CheckInRecord |
 | H | MemberCheckIn |
 | W | WaitingListEntry |
-| K | BookingGuest |
 | D | FacilityBlockOut |
 | L | AuditLog |
-| O | Announcement |
 | Y | SystemSetting |
 
 **Migration note:** Existing LocalDB/SQL Server databases that still use integer PKs are detected at startup and **recreated** (seed data reapplied). Drop the `KotaPermaiClubhouse` database manually if you need a forced clean seed.

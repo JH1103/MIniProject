@@ -39,22 +39,7 @@ public class Booking
     public DateTime? ApprovedAt { get; set; }
 
     public Invoice? Invoice { get; set; }
-    public ICollection<BookingGuest> Guests { get; set; } = new List<BookingGuest>();
     public ICollection<EquipmentRental> EquipmentRentals { get; set; } = new List<EquipmentRental>();
-}
-
-public class BookingGuest
-{
-    [StringLength(16)]
-    public string Id { get; set; } = string.Empty;
-
-    [StringLength(16)]
-    public string BookingId { get; set; } = string.Empty;
-    public Booking? Booking { get; set; }
-
-    [StringLength(16)]
-    public string GuestId { get; set; } = string.Empty;
-    public Guest? Guest { get; set; }
 }
 
 public class WaitingListEntry

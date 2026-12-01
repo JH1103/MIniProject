@@ -24,14 +24,10 @@ public static class EntityCodePrefixes
     public const string Invoice = "N";            // I taken by Inventory
     public const string PaymentTransaction = "T";
     public const string RefundRequest = "Q";
-    public const string VisitorPass = "V";
-    public const string CheckInRecord = "C";
     public const string MemberCheckIn = "H";
     public const string WaitingListEntry = "W";
-    public const string BookingGuest = "K";
     public const string FacilityBlockOut = "D";
     public const string AuditLog = "L";
-    public const string Announcement = "O";
     public const string SystemSetting = "Y";
 
     /// <summary>Letter map for docs / PR description.</summary>
@@ -52,14 +48,10 @@ public static class EntityCodePrefixes
             [Invoice] = "Invoice",
             [PaymentTransaction] = "PaymentTransaction",
             [RefundRequest] = "RefundRequest",
-            [VisitorPass] = "VisitorPass",
-            [CheckInRecord] = "CheckInRecord",
             [MemberCheckIn] = "MemberCheckIn",
             [WaitingListEntry] = "WaitingListEntry",
-            [BookingGuest] = "BookingGuest",
             [FacilityBlockOut] = "FacilityBlockOut",
             [AuditLog] = "AuditLog",
-            [Announcement] = "Announcement",
             [SystemSetting] = "SystemSetting",
         };
 

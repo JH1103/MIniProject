@@ -27,16 +27,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<EquipmentRental> EquipmentRentals => Set<EquipmentRental>();
     public DbSet<FacilityBlockOut> FacilityBlockOuts => Set<FacilityBlockOut>();
     public DbSet<Booking> Bookings => Set<Booking>();
-    public DbSet<BookingGuest> BookingGuests => Set<BookingGuest>();
     public DbSet<WaitingListEntry> WaitingListEntries => Set<WaitingListEntry>();
     public DbSet<Guest> Guests => Set<Guest>();
-    public DbSet<VisitorPass> VisitorPasses => Set<VisitorPass>();
-    public DbSet<CheckInRecord> CheckInRecords => Set<CheckInRecord>();
     public DbSet<MemberCheckIn> MemberCheckIns => Set<MemberCheckIn>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
-    public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
@@ -143,41 +139,11 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasForeignKey(b => b.FacilityId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.Entity<BookingGuest>()
-            .HasOne(bg => bg.Booking)
-            .WithMany(b => b.Guests)
-            .HasForeignKey(bg => bg.BookingId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.Entity<BookingGuest>()
-            .HasOne(bg => bg.Guest)
-            .WithMany(g => g.BookingGuests)
-            .HasForeignKey(bg => bg.GuestId)
-            .OnDelete(DeleteBehavior.Restrict);
-
         builder.Entity<Guest>()
             .HasOne(g => g.HostMember)
             .WithMany(u => u.HostedGuests)
             .HasForeignKey(g => g.HostMemberId)
             .OnDelete(DeleteBehavior.Restrict);
-
-        builder.Entity<VisitorPass>()
-            .HasOne(p => p.Guest)
-            .WithMany(g => g.Passes)
-            .HasForeignKey(p => p.GuestId)
-            .OnDelete(DeleteBehavior.Cascade);
-
-        builder.Entity<VisitorPass>()
-            .HasOne(p => p.Booking)
-            .WithMany()
-            .HasForeignKey(p => p.BookingId)
-            .OnDelete(DeleteBehavior.SetNull);
-
-        builder.Entity<CheckInRecord>()
-            .HasOne(c => c.VisitorPass)
-            .WithMany(p => p.CheckIns)
-            .HasForeignKey(c => c.VisitorPassId)
-            .OnDelete(DeleteBehavior.Cascade);
 
         builder.Entity<Subscription>()
             .HasOne(s => s.User)
@@ -220,10 +186,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<Invoice>()
             .HasIndex(i => i.InvoiceNumber)
-            .IsUnique();
-
-        builder.Entity<VisitorPass>()
-            .HasIndex(p => p.PassCode)
             .IsUnique();
 
         builder.Entity<MemberCheckIn>()
@@ -282,18 +244,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         Never<InventoryItem>();
         Never<FacilityBlockOut>();
         Never<Booking>();
-        Never<BookingGuest>();
         Never<WaitingListEntry>();
         Never<Guest>();
-        Never<VisitorPass>();
-        Never<CheckInRecord>();
         Never<MemberCheckIn>();
         Never<MembershipPlan>();
         Never<Subscription>();
         Never<Invoice>();
         Never<PaymentTransaction>();
         Never<RefundRequest>();
-        Never<Announcement>();
         Never<AuditLog>();
         Never<SystemSetting>();
         Never<EquipmentCatalogEntry>();

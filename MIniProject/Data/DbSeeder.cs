@@ -22,6 +22,9 @@ public static class DbSeeder
 
         await EnsurePrefixedIdSchemaAsync(db, logger);
         await db.Database.EnsureCreatedAsync();
+        // Apply EF migrations (drops Announcements / VisitorPasses / BookingGuests on existing DBs).
+        await db.Database.MigrateAsync();
+        await DropRemovedFeatureTablesAsync(db);
         await EnsureSubscriptionSchemaAsync(db);
         await EnsureMemberCheckInTableAsync(db);
         await EnsureClearanceSchemaAsync(db);
@@ -64,38 +67,6 @@ public static class DbSeeder
         await SeedEquipmentCatalogAsync(db, ids);
         await EnsureFacilityInventoryAsync(db, ids);
         await BackfillEquipmentCatalogAsync(db, ids);
-
-        if (!await db.Announcements.AnyAsync())
-        {
-            db.Announcements.AddRange(
-                new Announcement
-                {
-                    Id = ids.Next(EntityCodePrefixes.Announcement),
-                    Title = "Online facility booking is live",
-                    Body = "Kota Permai members can now reserve sports courts, pools, driving range bays, function rooms and more online."
-                },
-                new Announcement
-                {
-                    Id = ids.Next(EntityCodePrefixes.Announcement),
-                    Title = "Lap pool morning lanes",
-                    Body = "Olympic-sized lap pool lanes are reserved for members on weekdays from 6:30 AM to 8:00 AM. Please book ahead."
-                },
-                new Announcement
-                {
-                    Id = ids.Next(EntityCodePrefixes.Announcement),
-                    Title = "Permai Ballroom bookings",
-                    Body = "Banquet and wedding bookings for Permai Ballroom require staff approval. Submit your request online and our team will confirm."
-                }
-            );
-        }
-        else
-        {
-            // Refresh old Greenwood announcement wording if still present.
-            foreach (var announcement in db.Announcements.Where(a => a.Body.Contains("Greenwood")))
-            {
-                announcement.Body = announcement.Body.Replace("Greenwood Clubhouse", ClubName);
-            }
-        }
 
         await db.SaveChangesAsync();
 
@@ -797,12 +768,6 @@ public static class DbSeeder
             IF COL_LENGTH('MemberCheckIns', 'Status') IS NULL
                 ALTER TABLE [MemberCheckIns] ADD [Status] int NOT NULL CONSTRAINT DF_MemberCheckIns_Status_Col DEFAULT(0);
             """);
-
-        await db.Database.ExecuteSqlRawAsync(
-            """
-            IF COL_LENGTH('CheckInRecords', 'Status') IS NULL
-                ALTER TABLE [CheckInRecords] ADD [Status] int NOT NULL CONSTRAINT DF_CheckInRecords_Status DEFAULT(0);
-            """);
     }
 
     private static async Task EnsureEquipmentRentalTableAsync(ApplicationDbContext db)
@@ -895,18 +860,6 @@ public static class DbSeeder
                 ALTER TABLE [MemberCheckIns] ADD [CheckedOutByName] nvarchar(100) NULL;
             """);
 
-        await db.Database.ExecuteSqlRawAsync(
-            """
-            IF COL_LENGTH('CheckInRecords', 'CheckedInByName') IS NULL
-                ALTER TABLE [CheckInRecords] ADD [CheckedInByName] nvarchar(100) NULL;
-            """);
-
-        await db.Database.ExecuteSqlRawAsync(
-            """
-            IF COL_LENGTH('CheckInRecords', 'CheckedOutByName') IS NULL
-                ALTER TABLE [CheckInRecords] ADD [CheckedOutByName] nvarchar(100) NULL;
-            """);
-
         // Backfill display names from AspNetUsers where actor id exists but name was never stored.
         await db.Database.ExecuteSqlRawAsync(
             """
@@ -927,25 +880,33 @@ public static class DbSeeder
             WHERE c.[CheckedOutByUserId] IS NOT NULL
               AND (c.[CheckedOutByName] IS NULL OR LTRIM(RTRIM(c.[CheckedOutByName])) = N'');
             """);
+    }
 
+    /// <summary>
+    /// Drops Announcements, VisitorPasses, BookingGuests (and dependent CheckInRecords)
+    /// on existing EnsureCreated SQL Server databases. Identity tables are untouched.
+    /// </summary>
+    private static async Task DropRemovedFeatureTablesAsync(ApplicationDbContext db)
+    {
+        if (!db.Database.IsSqlServer())
+        {
+            return;
+        }
+
+        // Drop dependent guest check-in rows first (FK to VisitorPasses), then the three feature tables.
         await db.Database.ExecuteSqlRawAsync(
             """
-            UPDATE c
-            SET c.[CheckedInByName] = u.[FullName]
-            FROM [CheckInRecords] c
-            INNER JOIN [AspNetUsers] u ON u.[Id] = c.[CheckedInByUserId]
-            WHERE c.[CheckedInByUserId] IS NOT NULL
-              AND (c.[CheckedInByName] IS NULL OR LTRIM(RTRIM(c.[CheckedInByName])) = N'');
-            """);
+            IF OBJECT_ID(N'[CheckInRecords]', N'U') IS NOT NULL
+                DROP TABLE [CheckInRecords];
 
-        await db.Database.ExecuteSqlRawAsync(
-            """
-            UPDATE c
-            SET c.[CheckedOutByName] = u.[FullName]
-            FROM [CheckInRecords] c
-            INNER JOIN [AspNetUsers] u ON u.[Id] = c.[CheckedOutByUserId]
-            WHERE c.[CheckedOutByUserId] IS NOT NULL
-              AND (c.[CheckedOutByName] IS NULL OR LTRIM(RTRIM(c.[CheckedOutByName])) = N'');
+            IF OBJECT_ID(N'[VisitorPasses]', N'U') IS NOT NULL
+                DROP TABLE [VisitorPasses];
+
+            IF OBJECT_ID(N'[BookingGuests]', N'U') IS NOT NULL
+                DROP TABLE [BookingGuests];
+
+            IF OBJECT_ID(N'[Announcements]', N'U') IS NOT NULL
+                DROP TABLE [Announcements];
             """);
     }
 

@@ -149,43 +149,6 @@ public class ReportService
             }
         }
 
-        if (action is StaffActivityActionType.All or StaffActivityActionType.GuestCheckIn)
-        {
-            var guestCheckIns = await _db.CheckInRecords
-                .AsNoTracking()
-                .Include(c => c.VisitorPass)!.ThenInclude(p => p!.Guest)
-                .Include(c => c.VisitorPass)!.ThenInclude(p => p!.Booking)!.ThenInclude(b => b!.Facility)
-                .Where(c => c.CheckedInAt >= fromUtc && c.CheckedInAt < toUtcExclusive)
-                .Where(c => staffId == null || c.CheckedInByUserId == staffId)
-                .OrderByDescending(c => c.CheckedInAt)
-                .Take(1000)
-                .ToListAsync(ct);
-
-            foreach (var c in guestCheckIns)
-            {
-                var guestName = c.VisitorPass?.Guest?.FullName ?? "(unknown guest)";
-                if (!MatchesMemberQuery(memberQuery, guestName, null))
-                {
-                    continue;
-                }
-
-                var bookingId = c.VisitorPass?.BookingId;
-                var facility = c.VisitorPass?.Booking?.Facility?.Name ?? "facility";
-                rows.Add(new StaffActivityRowViewModel
-                {
-                    OccurredAtUtc = c.CheckedInAt,
-                    ActionType = "Guest check-in",
-                    ActionTypeKey = nameof(StaffActivityActionType.GuestCheckIn),
-                    StaffUserId = c.CheckedInByUserId ?? "",
-                    StaffName = ResolveActorName(c.CheckedInByName, c.CheckedInByUserId),
-                    MemberName = guestName,
-                    MemberId = c.VisitorPass?.Guest?.HostMemberId,
-                    Reference = bookingId is string bid ? $"Booking #{bid}" : "—",
-                    Detail = $"Guest · {facility}"
-                });
-            }
-        }
-
         if (action is StaffActivityActionType.All or StaffActivityActionType.EquipmentPickup)
         {
             var pickups = await _db.EquipmentRentals
@@ -276,7 +239,6 @@ public class ReportService
             Filter = filter,
             Rows = ordered,
             MemberCheckInCount = ordered.Count(r => r.ActionTypeKey == nameof(StaffActivityActionType.MemberCheckIn)),
-            GuestCheckInCount = ordered.Count(r => r.ActionTypeKey == nameof(StaffActivityActionType.GuestCheckIn)),
             EquipmentPickupCount = ordered.Count(r => r.ActionTypeKey == nameof(StaffActivityActionType.EquipmentPickup))
         };
     }

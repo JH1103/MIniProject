@@ -101,7 +101,6 @@ public class BookingService
         string facilityId,
         DateTime startLocal,
         DateTime endLocal,
-        IEnumerable<(string FullName, string? IdNumber, string? Phone)> guests,
         string? notes = null,
         bool isRecurring = false,
         IEnumerable<string>? selectedEquipmentIds = null,
@@ -151,12 +150,6 @@ public class BookingService
         if (startLocal < open || endLocal > close)
         {
             return (false, "Selected time is outside facility operating hours.", null, null);
-        }
-
-        var guestList = guests.Where(g => !string.IsNullOrWhiteSpace(g.FullName)).ToList();
-        if (guestList.Count > subscription.MembershipPlan.MaxGuestsPerBooking)
-        {
-            return (false, $"Your plan allows up to {subscription.MembershipPlan.MaxGuestsPerBooking} guests per booking.", null, null);
         }
 
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
@@ -257,35 +250,6 @@ public class BookingService
             });
         }
 
-        foreach (var g in guestList)
-        {
-            var guest = new Guest
-            {
-                FullName = g.FullName.Trim(),
-                IdentificationNumber = g.IdNumber,
-                Phone = g.Phone,
-                HostMemberId = memberId
-            };
-            _db.Guests.Add(guest);
-            await _db.SaveChangesAsync(ct);
-
-            _db.BookingGuests.Add(new BookingGuest
-            {
-                BookingId = booking.Id,
-                GuestId = guest.Id
-            });
-
-            _db.VisitorPasses.Add(new VisitorPass
-            {
-                GuestId = guest.Id,
-                BookingId = booking.Id,
-                PassCode = $"GC-{Guid.NewGuid():N}"[..16].ToUpperInvariant(),
-                // Valid from the start of the booking day so staff can check guests in on arrival.
-                ValidFrom = DateTime.SpecifyKind(startLocal.Date, DateTimeKind.Local).ToUniversalTime(),
-                ValidTo = endUtc.AddHours(1)
-            });
-        }
-
         if (facility.BookingMode == BookingMode.InstantConfirmation)
         {
             var invoice = new Invoice
@@ -345,7 +309,6 @@ public class BookingService
         string memberId,
         DateTime startLocal,
         DateTime endLocal,
-        IEnumerable<(string FullName, string? IdNumber, string? Phone)> guests,
         string? notes = null,
         CancellationToken ct = default)
     {
@@ -353,7 +316,6 @@ public class BookingService
 
         var booking = await _db.Bookings
             .Include(b => b.Facility)
-            .Include(b => b.Guests)
             .Include(b => b.Invoice)
             .Include(b => b.EquipmentRentals)
             .FirstOrDefaultAsync(b => b.Id == bookingId, ct);
@@ -405,12 +367,6 @@ public class BookingService
             return (false, "Selected time is outside facility operating hours.");
         }
 
-        var guestList = guests.Where(g => !string.IsNullOrWhiteSpace(g.FullName)).ToList();
-        if (guestList.Count > subscription.MembershipPlan.MaxGuestsPerBooking)
-        {
-            return (false, $"Your plan allows up to {subscription.MembershipPlan.MaxGuestsPerBooking} guests per booking.");
-        }
-
         var blocked = await _db.FacilityBlockOuts.AnyAsync(b =>
             b.FacilityId == facility.Id &&
             b.StartUtc < endUtc &&
@@ -455,27 +411,6 @@ public class BookingService
 
         var amount = Math.Round(facilityAmount + equipmentTotal, 2);
         booking.Amount = amount;
-
-        _db.BookingGuests.RemoveRange(booking.Guests);
-        foreach (var guestInput in guestList)
-        {
-            var guest = await _db.Guests.FirstOrDefaultAsync(g =>
-                g.HostMemberId == memberId &&
-                g.FullName == guestInput.FullName.Trim(), ct);
-            if (guest is null)
-            {
-                guest = new Guest
-                {
-                    HostMemberId = memberId,
-                    FullName = guestInput.FullName.Trim(),
-                    IdentificationNumber = guestInput.IdNumber,
-                    Phone = guestInput.Phone
-                };
-                _db.Guests.Add(guest);
-            }
-
-            booking.Guests.Add(new BookingGuest { Guest = guest });
-        }
 
         if (booking.Invoice is not null && booking.Invoice.Status == InvoiceStatus.Unpaid)
         {

@@ -111,29 +111,17 @@ public class PrefixedIdGenerator
             case RefundRequest e when NeedsPrefixedId(e.Id):
                 e.Id = Next(EntityCodePrefixes.RefundRequest);
                 break;
-            case VisitorPass e when NeedsPrefixedId(e.Id):
-                e.Id = Next(EntityCodePrefixes.VisitorPass);
-                break;
-            case CheckInRecord e when NeedsPrefixedId(e.Id):
-                e.Id = Next(EntityCodePrefixes.CheckInRecord);
-                break;
             case MemberCheckIn e when NeedsPrefixedId(e.Id):
                 e.Id = Next(EntityCodePrefixes.MemberCheckIn);
                 break;
             case WaitingListEntry e when NeedsPrefixedId(e.Id):
                 e.Id = Next(EntityCodePrefixes.WaitingListEntry);
                 break;
-            case BookingGuest e when NeedsPrefixedId(e.Id):
-                e.Id = Next(EntityCodePrefixes.BookingGuest);
-                break;
             case FacilityBlockOut e when NeedsPrefixedId(e.Id):
                 e.Id = Next(EntityCodePrefixes.FacilityBlockOut);
                 break;
             case AuditLog e when NeedsPrefixedId(e.Id):
                 e.Id = Next(EntityCodePrefixes.AuditLog);
-                break;
-            case Announcement e when NeedsPrefixedId(e.Id):
-                e.Id = Next(EntityCodePrefixes.Announcement);
                 break;
             case SystemSetting e when NeedsPrefixedId(e.Id):
                 e.Id = Next(EntityCodePrefixes.SystemSetting);
@@ -251,14 +239,10 @@ public class PrefixedIdGenerator
             EntityCodePrefixes.Invoice => _db.Invoices.Select(e => e.Id),
             EntityCodePrefixes.PaymentTransaction => _db.PaymentTransactions.Select(e => e.Id),
             EntityCodePrefixes.RefundRequest => _db.RefundRequests.Select(e => e.Id),
-            EntityCodePrefixes.VisitorPass => _db.VisitorPasses.Select(e => e.Id),
-            EntityCodePrefixes.CheckInRecord => _db.CheckInRecords.Select(e => e.Id),
             EntityCodePrefixes.MemberCheckIn => _db.MemberCheckIns.Select(e => e.Id),
             EntityCodePrefixes.WaitingListEntry => _db.WaitingListEntries.Select(e => e.Id),
-            EntityCodePrefixes.BookingGuest => _db.BookingGuests.Select(e => e.Id),
             EntityCodePrefixes.FacilityBlockOut => _db.FacilityBlockOuts.Select(e => e.Id),
             EntityCodePrefixes.AuditLog => _db.AuditLogs.Select(e => e.Id),
-            EntityCodePrefixes.Announcement => _db.Announcements.Select(e => e.Id),
             EntityCodePrefixes.SystemSetting => _db.SystemSettings.Select(e => e.Id),
             _ => throw new ArgumentOutOfRangeException(nameof(prefix), prefix, "Unknown entity prefix.")
         };

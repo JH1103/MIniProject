@@ -10,7 +10,6 @@ public class BookingCreateViewModel
     public string? FacilityImageUrl { get; set; }
     public BookingMode BookingMode { get; set; }
     public decimal HourlyRate { get; set; }
-    public int MaxGuests { get; set; } = 2;
     public string MemberDisplayName { get; set; } = string.Empty;
     public string MembershipPlanName { get; set; } = string.Empty;
     public decimal DiscountPercent { get; set; }
@@ -29,21 +28,12 @@ public class BookingCreateViewModel
 
     public bool IsRecurring { get; set; }
 
-    public List<GuestInputModel> Guests { get; set; } = [new(), new()];
-
     public List<SlotOption> AvailableSlots { get; set; } = [];
 
     public List<EquipmentOption> Equipment { get; set; } = [];
 
     /// <summary>Inventory item IDs selected during booking (creates linked equipment rentals).</summary>
     public List<string> SelectedEquipmentIds { get; set; } = [];
-}
-
-public class GuestInputModel
-{
-    public string? FullName { get; set; }
-    public string? IdentificationNumber { get; set; }
-    public string? Phone { get; set; }
 }
 
 public class SlotOption

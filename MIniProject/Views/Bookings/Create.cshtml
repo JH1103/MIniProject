@@ -40,9 +40,7 @@
                 <span aria-hidden="true">›</span>
                 <button type="button" class="booking-steps__item" data-step-tab="2">2. Equipment</button>
                 <span aria-hidden="true">›</span>
-                <button type="button" class="booking-steps__item" data-step-tab="3">3. Guests</button>
-                <span aria-hidden="true">›</span>
-                <button type="button" class="booking-steps__item" data-step-tab="4">4. Review &amp; Pay</button>
+                <button type="button" class="booking-steps__item" data-step-tab="3">3. Review &amp; Pay</button>
             </nav>
 
             <form asp-action="Create" method="post" id="bookingWizardForm" class="booking-modal__body">
@@ -52,7 +50,6 @@
                 <input type="hidden" asp-for="FacilityImageUrl" />
                 <input type="hidden" asp-for="BookingMode" />
                 <input type="hidden" asp-for="HourlyRate" />
-                <input type="hidden" asp-for="MaxGuests" />
                 <input type="hidden" asp-for="MemberDisplayName" />
                 <input type="hidden" asp-for="MembershipPlanName" />
                 <input type="hidden" asp-for="DiscountPercent" />
@@ -135,19 +132,6 @@
                 </div>
 
                 <div class="booking-step" data-step="3" hidden>
-                    <h3 class="h6 mb-1">Guests (optional, max @Model.MaxGuests)</h3>
-                    <p class="muted small mb-3">Guest visitor passes are created with your booking — no separate guest registration page.</p>
-                    @for (var i = 0; i < Model.Guests.Count; i++)
-                    {
-                        <div class="row g-2 mb-2">
-                            <div class="col-md-4"><input asp-for="Guests[i].FullName" class="form-control" placeholder="Full name" /></div>
-                            <div class="col-md-4"><input asp-for="Guests[i].IdentificationNumber" class="form-control" placeholder="ID number" /></div>
-                            <div class="col-md-4"><input asp-for="Guests[i].Phone" class="form-control" placeholder="Phone" /></div>
-                        </div>
-                    }
-                </div>
-
-                <div class="booking-step" data-step="4" hidden>
                     <h3 class="h6 mb-3">Review &amp; pay</h3>
                     <div class="review-box">
                         <div><span class="muted">Facility</span><strong>@Model.FacilityName</strong></div>
@@ -190,7 +174,7 @@
 <script>
 (() => {
   let step = 1;
-  const total = 4;
+  const total = 3;
   const hourlyRate = @Model.HourlyRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
   const discountPercent = @Model.DiscountPercent.ToString(System.Globalization.CultureInfo.InvariantCulture);
   const steps = [...document.querySelectorAll('.booking-step')];
