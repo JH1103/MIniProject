@@ -51,10 +51,10 @@
             <div class="hero__copy">
                 <span class="hero__eyebrow">Staff portal</span>
                 <h1>Welcome, @welcomeName</h1>
-                <p>Today’s operations overview is below — jump to check-in when members arrive.</p>
+                <p>Check-in, approvals and today’s schedule live on this page — no separate staff ops screen.</p>
                 <div class="hero__actions">
-                    <a class="btn btn-primary" asp-controller="Staff" asp-action="CheckIn">Staff operations</a>
-                    <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" href="#staff-dashboard">Staff dashboard</a>
+                    <a class="btn btn-primary" href="#staff-checkin">Member check-in</a>
+                    <a class="btn btn-ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" href="#staff-dashboard">Today’s overview</a>
                 </div>
             </div>
             <div class="hero__aside">
@@ -122,4 +122,12 @@
             </div>
         </div>
     </section>
+}
+
+@section Scripts {
+    @if (isStaffWelcome)
+    {
+        <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+        <script src="~/js/staff-checkin.js" asp-append-version="true"></script>
+    }
 }
