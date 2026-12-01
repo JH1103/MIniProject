@@ -25,29 +25,16 @@ public class StaffController : Controller
         _userManager = userManager;
     }
 
-    public async Task<IActionResult> Index()
+    /// <summary>Staff dashboard now lives on Home; keep this route as a redirect.</summary>
+    public IActionResult Index()
     {
-        await _bookingService.ReleaseExpiredHoldsAsync();
+        if (User.IsInRole(AppRoles.Administrator))
+        {
+            // Admins land on the admin home; send them to the dedicated check-in page instead.
+            return RedirectToAction(nameof(CheckIn));
+        }
 
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
-
-        ViewBag.TodayBookings = await _db.Bookings
-            .Include(b => b.Facility)
-            .Include(b => b.Member)
-            .Where(b => b.StartUtc >= today && b.StartUtc < tomorrow && b.Status != BookingStatus.Cancelled)
-            .OrderBy(b => b.StartUtc)
-            .ToListAsync();
-
-        ViewBag.PendingApprovals = await _db.Bookings
-            .Include(b => b.Facility)
-            .Include(b => b.Member)
-            .Where(b => b.Status == BookingStatus.Pending)
-            .OrderBy(b => b.StartUtc)
-            .ToListAsync();
-
-        ViewBag.FacilityStatus = await _db.Facilities.Where(f => f.IsActive).OrderBy(f => f.Name).ToListAsync();
-        return View();
+        return RedirectToAction("Index", "Home");
     }
 
     /// <summary>Staff may view membership plans and member subscriptions only (no create/update/delete).</summary>
@@ -87,7 +74,7 @@ public class StaffController : Controller
         if (!ok)
         {
             TempData["Error"] = error;
-            return RedirectToAction(nameof(Index));
+            return RedirectAfterStaffMutation("approvals");
         }
 
         var booking = await _db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id);
@@ -99,13 +86,20 @@ public class StaffController : Controller
             TempData["Warning"] = emailWarning;
         }
 
-        return RedirectToAction(nameof(Index));
+        return RedirectAfterStaffMutation("approvals");
     }
 
     [HttpGet]
     public async Task<IActionResult> CheckIn(string? tab)
     {
+        // Staff use the embedded check-in desk on Home; keep this page for administrators.
+        if (!User.IsInRole(AppRoles.Administrator))
+        {
+            return LocalRedirect("~/Home/Index#staff-checkin");
+        }
+
         await PopulateCheckInViewAsync(tab);
+        StaffCheckInTempData.RestoreToViewBag(TempData, ViewBag);
         return View();
     }
 
@@ -118,11 +112,12 @@ public class StaffController : Controller
             return Challenge();
         }
 
+        var selectedTab = string.IsNullOrWhiteSpace(tab) ? "clearance" : tab;
+
         if (string.IsNullOrWhiteSpace(passCode))
         {
             TempData["Error"] = "Enter a pass code or member QR code.";
-            await PopulateCheckInViewAsync(tab);
-            return View();
+            return RedirectAfterStaffMutation(selectedTab);
         }
 
         var normalizedAction = (actionType ?? "lookup").Trim().ToLowerInvariant();
@@ -130,8 +125,7 @@ public class StaffController : Controller
         if (!MemberPassHelper.TryParseUserId(passCode, out var memberId))
         {
             TempData["Error"] = "Member digital card not recognised. Guest visitor passes are no longer supported.";
-            await PopulateCheckInViewAsync(tab ?? "clearance");
-            return View();
+            return RedirectAfterStaffMutation(selectedTab);
         }
 
         if (normalizedAction is "in" or "out")
@@ -143,8 +137,45 @@ public class StaffController : Controller
             await BuildMemberPreviewAsync(memberId, passCode.Trim());
         }
 
-        await PopulateCheckInViewAsync(tab ?? "clearance");
-        return View();
+        PersistCheckInStateForRedirect();
+        return RedirectAfterStaffMutation(selectedTab);
+    }
+
+    private IActionResult RedirectAfterStaffMutation(string? tab)
+    {
+        var selectedTab = string.IsNullOrWhiteSpace(tab) ? "clearance" : tab;
+        if (User.IsInRole(AppRoles.Administrator))
+        {
+            return RedirectToAction(nameof(CheckIn), new { tab = selectedTab });
+        }
+
+        // Staff land back on the combined home operations page.
+        var fragment = string.Equals(selectedTab, "approvals", StringComparison.OrdinalIgnoreCase)
+            ? "staff-dashboard"
+            : "staff-checkin";
+        return LocalRedirect($"~/Home/Index#{fragment}");
+    }
+
+    private void PersistCheckInStateForRedirect()
+    {
+        object? scanPreview = ViewBag.ScanPreview;
+        if (scanPreview is CheckInPreviewViewModel preview)
+        {
+            StaffCheckInTempData.StorePreview(TempData, preview);
+        }
+
+        object? lastMember = ViewBag.LastMember;
+        var planName = ViewBag.LastMemberPlan as string;
+        if (lastMember is ApplicationUser member)
+        {
+            StaffCheckInTempData.StoreLastMember(TempData, member.FullName, planName);
+            return;
+        }
+
+        if (ViewBag.LastMemberName is string lastName)
+        {
+            StaffCheckInTempData.StoreLastMember(TempData, lastName, planName);
+        }
     }
 
     private async Task BuildMemberPreviewAsync(string memberId, string passCode)

@@ -76,7 +76,7 @@ public class HomeController : Controller
                 }
             }
 
-            // Staff welcome home embeds the operational dashboard (same data as Staff/Index).
+            // Staff welcome home embeds operations + check-in (former Staff/Index + CheckIn clearance).
             if (User.IsInRole(AppRoles.Staff))
             {
                 await _bookingService.ReleaseExpiredHoldsAsync();
@@ -102,6 +102,17 @@ public class HomeController : Controller
                     .Where(f => f.IsActive)
                     .OrderBy(f => f.Name)
                     .ToListAsync();
+
+                ViewBag.InsideMembers = await _db.MemberCheckIns
+                    .Include(c => c.Member)
+                    .Include(c => c.Facility)
+                    .Include(c => c.Booking)!.ThenInclude(b => b!.Facility)
+                    .Where(c => c.CheckedOutAt == null)
+                    .OrderByDescending(c => c.CheckedInAt)
+                    .Take(30)
+                    .ToListAsync();
+
+                StaffCheckInTempData.RestoreToViewBag(TempData, ViewBag);
             }
         }
 
