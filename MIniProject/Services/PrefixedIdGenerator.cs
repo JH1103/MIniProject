@@ -47,75 +47,97 @@ public class PrefixedIdGenerator
     }
 
     /// <summary>
-    /// Assigns Ids to added entities that still have an empty Id before SaveChanges.
+    /// Temporary key used while an Added entity is tracked so AddRange does not
+    /// collide on blank string Ids. Replaced with PREFIX#### on SaveChanges.
+    /// </summary>
+    /// <summary>~ + 12 hex chars = 13 chars (under nvarchar(16) PK length).</summary>
+    public const string TemporaryIdPrefix = "~";
+
+    public static string NewTemporaryId() =>
+        TemporaryIdPrefix + Guid.NewGuid().ToString("N")[..12];
+
+    public static bool NeedsPrefixedId(string? id) =>
+        string.IsNullOrWhiteSpace(id) ||
+        id.StartsWith(TemporaryIdPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Assigns PREFIX#### Ids to added entities that still have a blank or temporary Id.
     /// </summary>
     public void AssignMissingIds(ApplicationDbContext db)
     {
         foreach (var entry in db.ChangeTracker.Entries().Where(e => e.State == EntityState.Added))
         {
-            switch (entry.Entity)
-            {
-                case Facility e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.Facility);
-                    break;
-                case Booking e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.Booking);
-                    break;
-                case EquipmentCatalogEntry e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.Equipment);
-                    break;
-                case InventoryItem e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.InventoryItem);
-                    break;
-                case EquipmentRental e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.EquipmentRental);
-                    break;
-                case Guest e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.Guest);
-                    break;
-                case MembershipPlan e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.MembershipPlan);
-                    break;
-                case Subscription e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.Subscription);
-                    break;
-                case Invoice e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.Invoice);
-                    break;
-                case PaymentTransaction e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.PaymentTransaction);
-                    break;
-                case RefundRequest e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.RefundRequest);
-                    break;
-                case VisitorPass e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.VisitorPass);
-                    break;
-                case CheckInRecord e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.CheckInRecord);
-                    break;
-                case MemberCheckIn e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.MemberCheckIn);
-                    break;
-                case WaitingListEntry e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.WaitingListEntry);
-                    break;
-                case BookingGuest e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.BookingGuest);
-                    break;
-                case FacilityBlockOut e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.FacilityBlockOut);
-                    break;
-                case AuditLog e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.AuditLog);
-                    break;
-                case Announcement e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.Announcement);
-                    break;
-                case SystemSetting e when string.IsNullOrWhiteSpace(e.Id):
-                    e.Id = Next(EntityCodePrefixes.SystemSetting);
-                    break;
-            }
+            AssignPrefixedIdIfNeeded(entry.Entity);
+        }
+    }
+
+    /// <summary>
+    /// Replaces blank/temporary Ids with PREFIX#### codes.
+    /// </summary>
+    public void AssignPrefixedIdIfNeeded(object entity)
+    {
+        switch (entity)
+        {
+            case Facility e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.Facility);
+                break;
+            case Booking e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.Booking);
+                break;
+            case EquipmentCatalogEntry e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.Equipment);
+                break;
+            case InventoryItem e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.InventoryItem);
+                break;
+            case EquipmentRental e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.EquipmentRental);
+                break;
+            case Guest e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.Guest);
+                break;
+            case MembershipPlan e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.MembershipPlan);
+                break;
+            case Subscription e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.Subscription);
+                break;
+            case Invoice e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.Invoice);
+                break;
+            case PaymentTransaction e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.PaymentTransaction);
+                break;
+            case RefundRequest e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.RefundRequest);
+                break;
+            case VisitorPass e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.VisitorPass);
+                break;
+            case CheckInRecord e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.CheckInRecord);
+                break;
+            case MemberCheckIn e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.MemberCheckIn);
+                break;
+            case WaitingListEntry e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.WaitingListEntry);
+                break;
+            case BookingGuest e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.BookingGuest);
+                break;
+            case FacilityBlockOut e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.FacilityBlockOut);
+                break;
+            case AuditLog e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.AuditLog);
+                break;
+            case Announcement e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.Announcement);
+                break;
+            case SystemSetting e when NeedsPrefixedId(e.Id):
+                e.Id = Next(EntityCodePrefixes.SystemSetting);
+                break;
         }
     }
 
@@ -246,6 +268,11 @@ public class PrefixedIdGenerator
         var max = 0;
         foreach (var id in ids)
         {
+            if (NeedsPrefixedId(id))
+            {
+                continue;
+            }
+
             if (EntityCodePrefixes.TryParseNumber(id, prefix, out var n) && n > max)
             {
                 max = n;

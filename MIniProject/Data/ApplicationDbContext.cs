@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using MIniProject.Models;
@@ -7,8 +8,15 @@ namespace MIniProject.Data;
 
 public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 {
+    private readonly PrefixedIdGenerator _idGenerator;
+
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
     {
+        // One generator per context so Tracked + SaveChanges share the same counters.
+        _idGenerator = new PrefixedIdGenerator(this);
+        // Assign PREFIX#### as soon as entities are tracked. Otherwise AddRange of
+        // several entities with Id="" collides in EF's identity map before SaveChanges.
+        ChangeTracker.Tracked += OnEntityTracked;
     }
 
     public DbSet<MembershipPlan> MembershipPlans => Set<MembershipPlan>();
@@ -56,9 +64,42 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
+    private void OnEntityTracked(object? sender, Microsoft.EntityFrameworkCore.ChangeTracking.EntityTrackedEventArgs e)
+    {
+        if (e.FromQuery || e.Entry.State != EntityState.Added)
+        {
+            return;
+        }
+
+        // Identity join entities (UserRole, etc.) have composite keys — no single Id.
+        var idProperty = e.Entry.Metadata.FindProperty("Id");
+        if (idProperty is null || idProperty.ClrType != typeof(string))
+        {
+            return;
+        }
+
+        // AspNetUsers / AspNetRoles Ids are assigned by Identity or role-based seeder.
+        var clr = e.Entry.Metadata.ClrType;
+        if (typeof(ApplicationUser).IsAssignableFrom(clr) ||
+            typeof(IdentityRole).IsAssignableFrom(clr))
+        {
+            return;
+        }
+
+        // Must set via Entry.Property so EF's identity map updates immediately;
+        // a bare CLR Id assignment leaves the map on "" and AddRange collides.
+        var idProp = e.Entry.Property("Id");
+        if (!string.IsNullOrWhiteSpace(idProp.CurrentValue as string))
+        {
+            return;
+        }
+
+        idProp.CurrentValue = PrefixedIdGenerator.NewTemporaryId();
+    }
+
     private void AssignPrefixedIds()
     {
-        new PrefixedIdGenerator(this).AssignMissingIds(this);
+        _idGenerator.AssignMissingIds(this);
     }
 
     protected override void OnModelCreating(ModelBuilder builder)
