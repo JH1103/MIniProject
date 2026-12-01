@@ -1,7 +1,7 @@
 @model BookingCreateViewModel
 @{
     ViewData["Title"] = "Update booking";
-    var bookingId = (int)(ViewBag.BookingId ?? 0);
+    var bookingId = ViewBag.BookingId as string ?? string.Empty;
 }
 
 <section class="section">
