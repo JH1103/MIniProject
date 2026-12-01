@@ -95,7 +95,7 @@ public class StaffController : Controller
         // Staff use the embedded check-in desk on Home; keep this page for administrators.
         if (!User.IsInRole(AppRoles.Administrator))
         {
-            return LocalRedirect("~/Home/Index#staff-checkin");
+            return LocalRedirect("~/Home/Index#op-clearance");
         }
 
         await PopulateCheckInViewAsync(tab);
@@ -149,10 +149,14 @@ public class StaffController : Controller
             return RedirectToAction(nameof(CheckIn), new { tab = selectedTab });
         }
 
-        // Staff land back on the combined home operations page.
-        var fragment = string.Equals(selectedTab, "approvals", StringComparison.OrdinalIgnoreCase)
-            ? "staff-dashboard"
-            : "staff-checkin";
+        // Staff land back on the combined home operations page with the matching op selected.
+        var fragment = selectedTab.Trim().ToLowerInvariant() switch
+        {
+            "approvals" => "op-approvals",
+            "timeline" => "op-timeline",
+            "facilities" => "op-facilities",
+            _ => "op-clearance"
+        };
         return LocalRedirect($"~/Home/Index#{fragment}");
     }
 

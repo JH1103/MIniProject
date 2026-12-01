@@ -29,70 +29,80 @@
             </div>
         </div>
 
-        <nav class="admin-tabs" aria-label="Staff check-in sections">
-            <a class="@(tab == "clearance" ? "is-active" : null)" asp-action="CheckIn" asp-route-tab="clearance">Member QR clearance desk</a>
-            <a class="@(tab == "approvals" ? "is-active" : null)" asp-action="CheckIn" asp-route-tab="approvals">Pending facility approvals <span>@pendingCount</span></a>
-            <a class="@(tab == "timeline" ? "is-active" : null)" asp-action="CheckIn" asp-route-tab="timeline">Today's clubhouse timeline</a>
-        </nav>
+        <div class="staff-ops-strip" id="staff-ops-switcher">
+            <label class="staff-ops-strip__label" for="staffOpsSelect">Staff operation</label>
+            <select id="staffOpsSelect"
+                    class="form-select staff-ops-select"
+                    aria-controls="staff-ops-panels"
+                    data-initial-op="@tab">
+                <option value="clearance">Member QR clearance desk</option>
+                <option value="approvals">Pending facility approvals (@pendingCount)</option>
+                <option value="timeline">Today's clubhouse timeline</option>
+            </select>
+        </div>
 
-        @if (tab == "clearance")
-        {
-            ViewData["StaffCheckInShowHeading"] = false;
-            <partial name="_StaffCheckInClearance" />
-        }
-        else if (tab == "approvals")
-        {
-            <div class="panel">
-                <h3 class="h5">Pending special facility approvals</h3>
-                @if (!pending.Any())
-                {
-                    <p class="muted mb-0">No bookings awaiting staff approval.</p>
+        <div id="staff-ops-panels">
+            <div class="staff-ops-panel" data-staff-op="clearance" id="op-clearance">
+                @{
+                    ViewData["StaffCheckInShowHeading"] = false;
                 }
-                else
-                {
-                    @foreach (var booking in pending)
-                    {
-                        <div class="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom">
-                            <div>
-                                <strong>@booking.Facility?.Name</strong>
-                                <div class="small muted">@booking.Member?.FullName · @booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</div>
-                            </div>
-                            <form asp-action="Approve" method="post">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="id" value="@booking.Id" />
-                                <button class="btn btn-sm btn-primary" type="submit">Approve</button>
-                            </form>
-                        </div>
-                    }
-                }
+                <partial name="_StaffCheckInClearance" />
             </div>
-        }
-        else
-        {
-            <div class="panel">
-                <h3 class="h5">Today's clubhouse timeline</h3>
-                <div class="table-responsive">
-                    <table class="table mb-0">
-                        <thead><tr><th>Time</th><th>Facility</th><th>Member</th><th>Status</th></tr></thead>
-                        <tbody>
-                        @foreach (var booking in today)
+
+            <div class="staff-ops-panel" data-staff-op="approvals" id="op-approvals" hidden>
+                <div class="panel">
+                    <h3 class="h5">Pending special facility approvals</h3>
+                    @if (!pending.Any())
+                    {
+                        <p class="muted mb-0">No bookings awaiting staff approval.</p>
+                    }
+                    else
+                    {
+                        @foreach (var booking in pending)
                         {
-                            <tr>
-                                <td>@booking.StartUtc.ToLocalTime().ToString("HH:mm")</td>
-                                <td>@booking.Facility?.Name</td>
-                                <td>@booking.Member?.FullName</td>
-                                <td>@booking.Status</td>
-                            </tr>
+                            <div class="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom">
+                                <div>
+                                    <strong>@booking.Facility?.Name</strong>
+                                    <div class="small muted">@booking.Member?.FullName · @booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</div>
+                                </div>
+                                <form asp-action="Approve" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@booking.Id" />
+                                    <button class="btn btn-sm btn-primary" type="submit">Approve</button>
+                                </form>
+                            </div>
                         }
-                        </tbody>
-                    </table>
+                    }
                 </div>
             </div>
-        }
+
+            <div class="staff-ops-panel" data-staff-op="timeline" id="op-timeline" hidden>
+                <div class="panel">
+                    <h3 class="h5">Today's clubhouse timeline</h3>
+                    <div class="table-responsive">
+                        <table class="table mb-0">
+                            <thead><tr><th>Time</th><th>Facility</th><th>Member</th><th>Status</th></tr></thead>
+                            <tbody>
+                            @foreach (var booking in today)
+                            {
+                                <tr>
+                                    <td>@booking.StartUtc.ToLocalTime().ToString("HH:mm")</td>
+                                    <td>@booking.Facility?.Name</td>
+                                    <td>@booking.Member?.FullName</td>
+                                    <td>@booking.Status</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 </section>
 
 @section Scripts {
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="~/js/staff-ops-switcher.js" asp-append-version="true"></script>
 <script src="~/js/staff-checkin.js" asp-append-version="true"></script>
 }
