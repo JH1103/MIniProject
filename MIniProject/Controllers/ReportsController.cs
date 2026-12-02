@@ -23,12 +23,19 @@ public class ReportsController : Controller
         _pdfService = pdfService;
     }
 
-    public async Task<IActionResult> Index(ReportFilterViewModel filter)
+    public async Task<IActionResult> Index(ReportFilterViewModel filter) =>
+        View(await BuildReportAsync(filter));
+
+    /// <summary>
+    /// Builds the report for a filter. The Reports page and both exports call this, so exports
+    /// always contain exactly the figures and chart data the page shows for the same filter.
+    /// </summary>
+    private async Task<ReportsIndexViewModel> BuildReportAsync(ReportFilterViewModel filter)
     {
         ResolveRange(filter);
         var range = filter.Range.IsActive ? filter.Range : null;
 
-        var model = new ReportsIndexViewModel
+        return new ReportsIndexViewModel
         {
             Filter = filter,
             Dashboard = filter.ShowCharts
@@ -39,7 +46,6 @@ public class ReportsController : Controller
                 : [],
             GeneratedAtUtc = DateTime.UtcNow
         };
-        return View(model);
     }
 
     private void ResolveRange(ReportFilterViewModel filter)
@@ -101,46 +107,88 @@ public class ReportsController : Controller
     private static string EscapeCsv(string? value) =>
         (value ?? string.Empty).Replace("\"", "\"\"");
 
+    /// <summary>Filtered CSV: per-module summary and chart data, plus booking rows when Module 1 is selected.</summary>
+    [HttpGet]
     public async Task<IActionResult> ExportBookings(ReportFilterViewModel filter)
     {
-        ResolveRange(filter);
+        var report = await BuildReportAsync(filter);
 
-        var query = _db.Bookings.AsQueryable();
-        if (filter.Range.IsActive)
+        var bookings = new List<Booking>();
+        var truncated = false;
+        if (filter.ShowsModule(1))
         {
-            var from = filter.Range.FromUtc;
-            var to = filter.Range.ToExclusiveUtc;
-            query = query.Where(b => b.CreatedAt >= from && b.CreatedAt < to);
+            var query = _db.Bookings.AsNoTracking().AsQueryable();
+            if (filter.Range.IsActive)
+            {
+                var from = filter.Range.FromUtc;
+                var to = filter.Range.ToExclusiveUtc;
+                query = query.Where(b => b.CreatedAt >= from && b.CreatedAt < to);
+            }
+
+            bookings = await query
+                .Include(b => b.Facility)
+                .Include(b => b.Member)
+                .OrderByDescending(b => b.StartUtc)
+                .Take(ReportCsvBuilder.MaxBookingRows + 1)
+                .ToListAsync();
+            truncated = bookings.Count > ReportCsvBuilder.MaxBookingRows;
+            if (truncated) bookings.RemoveAt(bookings.Count - 1);
         }
 
-        var rows = await query
-            .Include(b => b.Facility)
-            .Include(b => b.Member)
-            .OrderByDescending(b => b.StartUtc)
-            .Take(500)
-            .ToListAsync();
-
-        var sb = new StringBuilder();
-        sb.AppendLine("Id,Facility,Member,StartUtc,EndUtc,Status,Amount,CreatedUtc");
-        foreach (var b in rows)
-        {
-            sb.AppendLine($"{b.Id},\"{b.Facility?.Name}\",\"{b.Member?.FullName}\",{b.StartUtc:u},{b.EndUtc:u},{b.Status},{b.Amount},{b.CreatedAt:u}");
-        }
-
-        return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"bookings-{DateTime.UtcNow:yyyyMMdd}.csv");
+        var csv = ReportCsvBuilder.Build(report, bookings, truncated, await GetClubNameAsync());
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray();
+        return File(bytes, "text/csv", $"kota-permai-report-{DateTime.UtcNow:yyyyMMdd}.csv");
     }
 
-    public async Task<IActionResult> ExportPdf(ReportFilterViewModel filter)
+    /// <summary>PDF without chart images (plain link / no-script fallback); chart data tables are still included.</summary>
+    [HttpGet]
+    public Task<IActionResult> ExportPdf(ReportFilterViewModel filter) => BuildPdfAsync(filter, null);
+
+    /// <summary>PDF including PNG captures of the page's charts, posted by the Reports page.</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> ExportPdf(ReportFilterViewModel filter, Dictionary<int, string>? chartImages) =>
+        BuildPdfAsync(filter, chartImages);
+
+    private async Task<IActionResult> BuildPdfAsync(ReportFilterViewModel filter, Dictionary<int, string>? chartImages)
     {
-        ResolveRange(filter);
-        var stats = await _reportService.GetDashboardStatsAsync(filter.Range.IsActive ? filter.Range : null);
-        var clubName = await _db.SystemSettings
+        var report = await BuildReportAsync(filter);
+        var images = filter.ShowCharts ? DecodeChartImages(chartImages, filter.SelectedModules) : [];
+
+        var pdf = _pdfService.BuildFilteredReport(report, await GetClubNameAsync(), images);
+        return File(pdf, "application/pdf", $"kota-permai-report-{DateTime.UtcNow:yyyyMMdd}.pdf");
+    }
+
+    private const int MaxChartImageBytes = 3 * 1024 * 1024;
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private static Dictionary<int, byte[]> DecodeChartImages(Dictionary<int, string>? posted, IReadOnlyList<int> modules)
+    {
+        var result = new Dictionary<int, byte[]>();
+        if (posted is null) return result;
+
+        const string prefix = "data:image/png;base64,";
+        foreach (var (module, dataUrl) in posted)
+        {
+            if (!modules.Contains(module) || dataUrl is null || !dataUrl.StartsWith(prefix, StringComparison.Ordinal))
+                continue;
+            var base64 = dataUrl.AsSpan(prefix.Length);
+            if (base64.Length > MaxChartImageBytes * 4 / 3 + 4) continue;
+
+            var buffer = new byte[MaxChartImageBytes];
+            if (!Convert.TryFromBase64Chars(base64, buffer, out var written) ||
+                written < PngSignature.Length ||
+                !buffer.AsSpan(0, PngSignature.Length).SequenceEqual(PngSignature))
+                continue;
+
+            result[module] = buffer.AsSpan(0, written).ToArray();
+        }
+
+        return result;
+    }
+
+    private async Task<string> GetClubNameAsync() =>
+        await _db.SystemSettings
             .Where(s => s.Key == "ClubhouseName")
             .Select(s => s.Value)
             .FirstOrDefaultAsync() ?? "Kota Permai Golf & Country Club";
-
-        var pdf = _pdfService.BuildMonthlyReport(stats, clubName);
-        var fileName = $"kota-permai-report-{DateTime.UtcNow:yyyyMM}.pdf";
-        return File(pdf, "application/pdf", fileName);
-    }
 }

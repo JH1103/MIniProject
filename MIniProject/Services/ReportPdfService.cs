@@ -1,4 +1,5 @@
 using QuestPDF.Fluent;
+using MIniProject.ViewModels;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
@@ -11,11 +12,17 @@ public class ReportPdfService
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    public byte[] BuildMonthlyReport(DashboardStats stats, string clubName)
+    /// <summary>
+    /// Builds the PDF for the Reports page filter: one section per selected module with its summary figures
+    /// (unless View = Charts only) and its chart (unless View = Summary only). <paramref name="chartImages"/>
+    /// holds PNG captures of the page's Chart.js canvases keyed by module number; the chart data table is always
+    /// included so the chart is still readable when no image was supplied.
+    /// </summary>
+    public byte[] BuildFilteredReport(ReportsIndexViewModel report, string clubName, IReadOnlyDictionary<int, byte[]>? chartImages = null)
     {
-        var generatedAt = DateTime.Now.ToString("dd MMM yyyy HH:mm");
-        var monthLabel = stats.IsRanged ? stats.PeriodLabel : DateTime.UtcNow.ToString("MMMM yyyy");
-        var maxPeak = Math.Max(1, stats.PeakHours.DefaultIfEmpty().Max(x => x?.Count ?? 0));
+        var filter = report.Filter;
+        var generatedAt = report.GeneratedAtUtc.ToString("dd MMM yyyy HH:mm") + " UTC";
+        var cards = report.Summaries.ToDictionary(c => c.ModuleNumber);
 
         return Document.Create(container =>
         {
@@ -28,110 +35,35 @@ public class ReportPdfService
                 page.Header().Column(col =>
                 {
                     col.Item().Text(clubName).SemiBold().FontSize(16).FontColor(Colors.Green.Darken3);
-                    col.Item().Text("Operational dashboard & financial analytics").FontSize(12).FontColor(Colors.Grey.Darken2);
-                    col.Item().Text($"Report period: {monthLabel} · Generated {generatedAt}").FontSize(9).FontColor(Colors.Grey.Medium);
+                    col.Item().Text("Module reports").FontSize(12).FontColor(Colors.Grey.Darken2);
+                    col.Item().Text($"Date range: {ReportExportLabels.DateRange(report)}").FontSize(9).FontColor(Colors.Grey.Darken1);
+                    col.Item().Text($"Modules: {ReportExportLabels.Modules(filter)}").FontSize(9).FontColor(Colors.Grey.Darken1);
+                    col.Item().Text($"View: {ReportExportLabels.View(filter)} · Generated {generatedAt}").FontSize(9).FontColor(Colors.Grey.Medium);
                     col.Item().PaddingTop(8).LineHorizontal(1).LineColor(Colors.Green.Darken2);
                 });
 
                 page.Content().PaddingVertical(16).Column(col =>
                 {
-                    col.Spacing(14);
+                    col.Spacing(18);
 
-                    col.Item().Text("Key metrics").SemiBold().FontSize(12).FontColor(Colors.Green.Darken3);
-                    if (stats.IsRanged)
+                    foreach (var moduleNumber in filter.SelectedModules)
                     {
-                        col.Item().Text("Revenue, confirmed bookings, facility demand and peak hours cover the selected period (bookings by created date). Bookings today, pending approvals, members and facilities are current figures.")
-                            .FontSize(8).FontColor(Colors.Grey.Darken1);
-                    }
+                        var moduleName = ReportFilterViewModel.ModuleOptions.First(m => m.Number == moduleNumber).Name;
+                        col.Item().Column(section =>
+                        {
+                            section.Spacing(8);
+                            section.Item().Text($"Module {moduleNumber} · {moduleName}")
+                                .SemiBold().FontSize(13).FontColor(Colors.Green.Darken3);
 
-                    col.Item().Row(row =>
-                    {
-                        MetricCard(row, stats.IsRanged ? "Revenue (selected period)" : "Revenue this month", $"MYR {stats.RevenueThisMonth:N2}");
-                        MetricCard(row, "Bookings today", stats.BookingsToday.ToString("N0"));
-                        MetricCard(row, "Active members", stats.ActiveMembers.ToString("N0"));
-                        MetricCard(row, "Pending approvals", stats.PendingApprovals.ToString("N0"));
-                    });
+                            if (filter.ShowSummaries && cards.TryGetValue(moduleNumber, out var card))
+                                SummarySection(section, card);
 
-                    col.Item().Row(row =>
-                    {
-                        MetricCard(row, stats.IsRanged ? "Confirmed (created in period)" : "Confirmed bookings", stats.TotalBookings.ToString("N0"));
-                        MetricCard(row, "Cancellation ratio", $"{stats.CancellationRatio:N1}%");
-                        MetricCard(row, "Facilities listed", stats.TotalFacilities.ToString("N0"));
-                        MetricCard(row, "Registered members", stats.RegisteredMembers.ToString("N0"));
-                    });
-
-                    col.Item().Text("Facility demand & revenue").SemiBold().FontSize(12).FontColor(Colors.Green.Darken3);
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(3);
-                            c.RelativeColumn(1);
-                            c.RelativeColumn(1.4f);
-                        });
-                        table.Header(h =>
-                        {
-                            h.Cell().Element(HeaderCell).Text("Facility");
-                            h.Cell().Element(HeaderCell).AlignRight().Text("Bookings");
-                            h.Cell().Element(HeaderCell).AlignRight().Text("Revenue");
-                        });
-                        foreach (var item in stats.FacilityUsage)
-                        {
-                            table.Cell().Element(BodyCell).Text(item.FacilityName);
-                            table.Cell().Element(BodyCell).AlignRight().Text(item.BookingCount.ToString());
-                            table.Cell().Element(BodyCell).AlignRight().Text($"MYR {item.Revenue:N2}");
-                        }
-                    });
-
-                    col.Item().Text("Peak booking hours (UTC)").SemiBold().FontSize(12).FontColor(Colors.Green.Darken3);
-                    col.Item().Table(table =>
-                    {
-                        table.ColumnsDefinition(c =>
-                        {
-                            c.RelativeColumn(1);
-                            c.RelativeColumn(1);
-                            c.RelativeColumn(3);
-                        });
-                        table.Header(h =>
-                        {
-                            h.Cell().Element(HeaderCell).Text("Hour");
-                            h.Cell().Element(HeaderCell).AlignRight().Text("Count");
-                            h.Cell().Element(HeaderCell).Text("Relative demand");
-                        });
-                        foreach (var item in stats.PeakHours.OrderByDescending(x => x.Count).Take(8))
-                        {
-                            var width = (int)Math.Round(100.0 * item.Count / maxPeak);
-                            table.Cell().Element(BodyCell).Text($"{item.Hour:00}:00");
-                            table.Cell().Element(BodyCell).AlignRight().Text(item.Count.ToString());
-                            table.Cell().Element(BodyCell).Text($"{width}% of peak");
-                        }
-                    });
-
-                    if (stats.MembershipTiers.Count > 0)
-                    {
-                        col.Item().Text("Membership tier breakdown").SemiBold().FontSize(12).FontColor(Colors.Green.Darken3);
-                        col.Item().Table(table =>
-                        {
-                            table.ColumnsDefinition(c =>
+                            if (filter.ShowCharts)
                             {
-                                c.RelativeColumn(2.4f);
-                                c.RelativeColumn(1);
-                                c.RelativeColumn(1.4f);
-                                c.RelativeColumn(1.2f);
-                            });
-                            table.Header(h =>
-                            {
-                                h.Cell().Element(HeaderCell).Text("Plan");
-                                h.Cell().Element(HeaderCell).AlignRight().Text("Members");
-                                h.Cell().Element(HeaderCell).AlignRight().Text("Advance days");
-                                h.Cell().Element(HeaderCell).AlignRight().Text("Discount");
-                            });
-                            foreach (var tier in stats.MembershipTiers)
-                            {
-                                table.Cell().Element(BodyCell).Text(tier.PlanName);
-                                table.Cell().Element(BodyCell).AlignRight().Text(tier.MemberCount.ToString());
-                                table.Cell().Element(BodyCell).AlignRight().Text(tier.AdvanceBookingDays.ToString());
-                                table.Cell().Element(BodyCell).AlignRight().Text($"{tier.DiscountPercent:N0}%");
+                                var chart = ModuleChartInfo.For(moduleNumber, report.Dashboard);
+                                byte[]? image = null;
+                                chartImages?.TryGetValue(moduleNumber, out image);
+                                ChartSection(section, chart, image);
                             }
                         });
                     }
@@ -139,30 +71,121 @@ public class ReportPdfService
 
                 page.Footer().AlignCenter().Text(text =>
                 {
-                    text.Span("Kota Permai Golf & Country Club · confidential management report · page ");
+                    text.Span($"{clubName} · confidential management report · page ");
                     text.CurrentPageNumber();
                     text.Span(" / ");
                     text.TotalPages();
                 });
             });
         }).GeneratePdf();
-
-        static void MetricCard(RowDescriptor row, string label, string value)
-        {
-            row.RelativeItem().Padding(4).Border(1).BorderColor(Colors.Grey.Lighten2).Padding(8).Column(c =>
-            {
-                c.Item().Text(label).FontSize(8).FontColor(Colors.Grey.Darken1);
-                c.Item().Text(value).SemiBold().FontSize(11).FontColor(Colors.Green.Darken3);
-            });
-        }
-
-        static IContainer HeaderCell(IContainer container) =>
-            container.DefaultTextStyle(x => x.SemiBold().FontSize(9).FontColor(Colors.Green.Darken3))
-                .PaddingVertical(4)
-                .BorderBottom(1)
-                .BorderColor(Colors.Grey.Lighten1);
-
-        static IContainer BodyCell(IContainer container) =>
-            container.PaddingVertical(3).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten3);
     }
+
+    private static void SummarySection(ColumnDescriptor section, ModuleSummaryCard card)
+    {
+        section.Item().ShowEntire().Column(c =>
+        {
+            c.Spacing(4);
+            c.Item().Text(card.Title).SemiBold().FontSize(11);
+            if (!string.IsNullOrWhiteSpace(card.Narrative))
+                c.Item().Text(card.Narrative).FontSize(8).FontColor(Colors.Grey.Darken1);
+            if (!string.IsNullOrWhiteSpace(card.ScopeNote))
+                c.Item().Text(card.ScopeNote).FontSize(8).Italic().FontColor(Colors.Grey.Darken1);
+            if (!string.IsNullOrWhiteSpace(card.EmptyInRangeMessage))
+                c.Item().Text(card.EmptyInRangeMessage).FontSize(9).FontColor(Colors.Orange.Darken3);
+
+            c.Item().Table(table =>
+            {
+                table.ColumnsDefinition(cols =>
+                {
+                    cols.RelativeColumn(3);
+                    cols.RelativeColumn(2);
+                });
+                table.Header(h =>
+                {
+                    h.Cell().Element(HeaderCell).Text("Metric");
+                    h.Cell().Element(HeaderCell).AlignRight().Text("Value");
+                });
+                foreach (var m in card.Metrics)
+                {
+                    table.Cell().Element(BodyCell).Column(lc =>
+                    {
+                        lc.Item().Text(m.IsSnapshot ? m.Label + " (as of now)" : m.Label);
+                        if (!string.IsNullOrWhiteSpace(m.Hint))
+                            lc.Item().Text(m.Hint).FontSize(7).FontColor(Colors.Grey.Medium);
+                    });
+                    table.Cell().Element(BodyCell).AlignRight().Text(m.Value).SemiBold().FontColor(Colors.Green.Darken3);
+                }
+            });
+
+            if (card.Breakdown.Count > 0)
+            {
+                c.Item().PaddingTop(4).Text(card.BreakdownTitle).SemiBold().FontSize(9).FontColor(Colors.Green.Darken3);
+                c.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(cols =>
+                    {
+                        cols.RelativeColumn(3);
+                        cols.RelativeColumn(2);
+                    });
+                    foreach (var row in card.Breakdown)
+                    {
+                        table.Cell().Element(BodyCell).Text(row.Label);
+                        table.Cell().Element(BodyCell).AlignRight().Text(row.Count.ToString("N0"));
+                    }
+                });
+            }
+        });
+    }
+
+    private static void ChartSection(ColumnDescriptor section, ModuleChartInfo chart, byte[]? image)
+    {
+        section.Item().Column(c =>
+        {
+            c.Spacing(4);
+            c.Item().ShowEntire().Column(head =>
+            {
+                head.Item().Text(chart.Title).SemiBold().FontSize(11);
+                head.Item().Text(chart.Description).FontSize(8).FontColor(Colors.Grey.Darken1);
+            });
+
+            if (image is { Length: > 0 })
+            {
+                c.Item().ShowEntire().AlignCenter().MaxHeight(260).Image(image).FitArea();
+            }
+
+            if (chart.Points.Count == 0)
+            {
+                c.Item().Text("No data for this chart.").FontSize(9).FontColor(Colors.Grey.Medium);
+                return;
+            }
+
+            c.Item().Table(table =>
+            {
+                table.ColumnsDefinition(cols =>
+                {
+                    cols.RelativeColumn(3);
+                    cols.RelativeColumn(2);
+                });
+                table.Header(h =>
+                {
+                    h.Cell().Element(HeaderCell).Text(chart.LabelHeader);
+                    h.Cell().Element(HeaderCell).AlignRight().Text(chart.ValueHeader);
+                });
+                foreach (var p in chart.Points)
+                {
+                    table.Cell().Element(BodyCell).Text(p.Label);
+                    table.Cell().Element(BodyCell).AlignRight().Text(p.ValueText);
+                }
+            });
+        });
+    }
+
+    private static IContainer HeaderCell(IContainer container) =>
+        container.DefaultTextStyle(x => x.SemiBold().FontSize(9).FontColor(Colors.Green.Darken3))
+            .PaddingVertical(4)
+            .BorderBottom(1)
+            .BorderColor(Colors.Grey.Lighten1);
+
+    private static IContainer BodyCell(IContainer container) =>
+        container.PaddingVertical(3).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten3);
 }
