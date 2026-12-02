@@ -88,6 +88,20 @@ public class ReportFilterViewModel
     public bool ShowSummaries => ViewMode != ReportViewModes.Chart;
     public bool ShowCharts => ViewMode != ReportViewModes.Summary;
 
+    /// <summary>Selected modules as "Module 1 · Booking Management" entries (all five when none are picked).</summary>
+    public IReadOnlyList<string> SelectedModuleNames =>
+        ModuleOptions.Where(m => ShowsModule(m.Number)).Select(m => $"Module {m.Number} · {m.Name}").ToList();
+
+    /// <summary>"All modules" or the names of the selected modules only (used by the print header).</summary>
+    public string ModulesPrintLabel => AllModules ? "All modules" : string.Join("; ", SelectedModuleNames);
+
+    public string ViewLabel => ViewMode switch
+    {
+        ReportViewModes.Summary => "Summary only",
+        ReportViewModes.Chart => "Charts only",
+        _ => "Summary + charts"
+    };
+
     public bool IsDefault => !Range.IsActive && AllModules && ViewMode == ReportViewModes.Both;
 
     /// <summary>Human-readable description of the active module / view selection.</summary>
@@ -122,6 +136,13 @@ public class ReportRange
     public DateTime ToExclusiveUtc { get; init; }
     public string Label { get; init; } = string.Empty;
     public string? Error { get; init; }
+    public string DatesLabel { get; init; } = string.Empty;
+    public string? PresetName { get; init; }
+
+    /// <summary>The applied dates then the preset, e.g. "03 Nov 2026 – 02 Dec 2026 (Last 30 days)".</summary>
+    public string PrintLabel => IsActive
+        ? $"{DatesLabel} ({PresetName ?? "Custom range"})"
+        : "All time / last 90 days";
 
     public DateTime ToInclusiveDate => IsActive ? ToExclusiveUtc.AddDays(-1) : FromUtc;
     public int Days => IsActive ? (int)(ToExclusiveUtc - FromUtc).TotalDays : 0;
@@ -207,7 +228,9 @@ public class ReportRange
             IsActive = true,
             FromUtc = start,
             ToExclusiveUtc = exclusive,
-            Label = presetName is null ? dates : $"{presetName} ({dates})"
+            Label = presetName is null ? dates : $"{presetName} ({dates})",
+            DatesLabel = dates,
+            PresetName = presetName
         };
 
         static ReportRange Invalid(string message) => new() { Label = None.Label, Error = message };

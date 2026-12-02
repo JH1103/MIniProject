@@ -190,10 +190,17 @@
             chart.update('none');
         });
     };
-    window.addEventListener('beforeprint', redrawCharts);
-    window.addEventListener('afterprint', redrawCharts);
+    // Print is always dark-on-white, whatever the on-screen theme.
+    const printColors = { fg: '#000000', grid: 'rgba(0,0,0,0.15)', border: '#ffffff' };
+    const setPrintMode = (printing) => {
+        applyChartTheme(printing ? printColors : undefined);
+        redrawCharts();
+    };
+    window.addEventListener('beforeprint', () => setPrintMode(true));
+    window.addEventListener('afterprint', () => setPrintMode(false));
     if (window.matchMedia) {
         const printQuery = window.matchMedia('print');
-        if (printQuery.addEventListener) printQuery.addEventListener('change', redrawCharts);
+        const onChange = (e) => setPrintMode(e.matches);
+        if (printQuery.addEventListener) printQuery.addEventListener('change', onChange);
     }
 })();

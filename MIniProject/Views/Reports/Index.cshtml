@@ -5,18 +5,23 @@
     var filter = Model.Filter;
     var range = filter.Range;
     var windowLabel = range.IsActive
-        ? $"charts cover {range.Label} UTC"
-        : $"charts cover {dashboard.WindowStartUtc:dd MMM yyyy} – {dashboard.WindowEndUtc:dd MMM yyyy} UTC · last {dashboard.WindowDays} days";
+        ? $"for {range.PrintLabel} UTC"
+        : filter.ShowCharts
+            ? $"for the default period (summaries: all time; charts: {dashboard.WindowStartUtc:dd MMM yyyy} – {dashboard.WindowEndUtc:dd MMM yyyy} UTC, last {dashboard.WindowDays} days)"
+            : "for the default period (all time)";
+    var heroSubtitle = filter.AllModules
+        ? $"Modules 1–5, {filter.ViewLabel.ToLowerInvariant()} {windowLabel}."
+        : $"{string.Join(", ", filter.SelectedModuleNames)} · {filter.ViewLabel.ToLowerInvariant()} {windowLabel}.";
 }
 
-<section class="section">
+<section class="section reports-page">
     <div class="container">
         <div class="reports-hero mb-4">
             <div>
                 <div class="admin-hero__eyebrow">Reports &amp; analytics · One report per module</div>
                 <span class="badge-soft">Administrator</span>
                 <h2 class="mt-2 mb-1">Module reports</h2>
-                <p class="muted mb-0">Modules 1–5 each have a summary and a chart — @windowLabel.</p>
+                <p class="muted mb-0">@heroSubtitle</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <a class="btn btn-primary" id="export-pdf" href="@ExportUrl("ExportPdf")">Export PDF</a>
@@ -24,6 +29,31 @@
                 <button type="button" class="btn btn-ghost" onclick="window.print()">Print summary</button>
             </div>
         </div>
+
+        <section class="report-print-header" aria-label="Applied report filters">
+            <h1 class="report-print-header__title">Kota Permai · Module reports</h1>
+            <dl class="report-print-header__list">
+                <div><dt>Date range:</dt><dd>@range.PrintLabel@(range.IsActive ? " UTC" : "")</dd></div>
+                <div>
+                    <dt>Modules:</dt>
+                    <dd>
+                        @if (filter.AllModules)
+                        {
+                            @filter.ModulesPrintLabel
+                        }
+                        else
+                        {
+                            @foreach (var moduleName in filter.SelectedModuleNames)
+                            {
+                                <span class="d-block">@moduleName</span>
+                            }
+                        }
+                    </dd>
+                </div>
+                <div><dt>View:</dt><dd>@filter.ViewLabel</dd></div>
+                <div><dt>Generated:</dt><dd>@Model.GeneratedAtUtc.ToString("dd MMM yyyy HH:mm") UTC</dd></div>
+            </dl>
+        </section>
 
         <partial name="_ReportFilterBar" model="filter" />
 
@@ -39,7 +69,7 @@
             <div class="module-summary__head">
                 <div>
                     <h2 class="h4 mb-1">Module charts</h2>
-                    <p class="muted small mb-0">One chart per module, @windowLabel.</p>
+                    <p class="muted small mb-0">One chart per selected module, @windowLabel.</p>
                 </div>
             </div>
         }
