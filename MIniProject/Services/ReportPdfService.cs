@@ -14,7 +14,7 @@ public class ReportPdfService
     public byte[] BuildMonthlyReport(DashboardStats stats, string clubName)
     {
         var generatedAt = DateTime.Now.ToString("dd MMM yyyy HH:mm");
-        var monthLabel = DateTime.UtcNow.ToString("MMMM yyyy");
+        var monthLabel = stats.IsRanged ? stats.PeriodLabel : DateTime.UtcNow.ToString("MMMM yyyy");
         var maxPeak = Math.Max(1, stats.PeakHours.DefaultIfEmpty().Max(x => x?.Count ?? 0));
 
         return Document.Create(container =>
@@ -38,9 +38,15 @@ public class ReportPdfService
                     col.Spacing(14);
 
                     col.Item().Text("Key metrics").SemiBold().FontSize(12).FontColor(Colors.Green.Darken3);
+                    if (stats.IsRanged)
+                    {
+                        col.Item().Text("Revenue, confirmed bookings, facility demand and peak hours cover the selected period (bookings by created date). Bookings today, pending approvals, members and facilities are current figures.")
+                            .FontSize(8).FontColor(Colors.Grey.Darken1);
+                    }
+
                     col.Item().Row(row =>
                     {
-                        MetricCard(row, "Revenue this month", $"MYR {stats.RevenueThisMonth:N2}");
+                        MetricCard(row, stats.IsRanged ? "Revenue (selected period)" : "Revenue this month", $"MYR {stats.RevenueThisMonth:N2}");
                         MetricCard(row, "Bookings today", stats.BookingsToday.ToString("N0"));
                         MetricCard(row, "Active members", stats.ActiveMembers.ToString("N0"));
                         MetricCard(row, "Pending approvals", stats.PendingApprovals.ToString("N0"));
@@ -48,7 +54,7 @@ public class ReportPdfService
 
                     col.Item().Row(row =>
                     {
-                        MetricCard(row, "Confirmed bookings", stats.TotalBookings.ToString("N0"));
+                        MetricCard(row, stats.IsRanged ? "Confirmed (created in period)" : "Confirmed bookings", stats.TotalBookings.ToString("N0"));
                         MetricCard(row, "Cancellation ratio", $"{stats.CancellationRatio:N1}%");
                         MetricCard(row, "Facilities listed", stats.TotalFacilities.ToString("N0"));
                         MetricCard(row, "Registered members", stats.RegisteredMembers.ToString("N0"));

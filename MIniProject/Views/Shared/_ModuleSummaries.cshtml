@@ -3,7 +3,9 @@
 <div class="module-summary__head">
     <div>
         <h2 class="h4 mb-1">Module summary reports</h2>
-        <p class="muted small mb-0">Live figures per module, generated @Model.GeneratedAtUtc.ToString("dd MMM yyyy HH:mm") UTC.</p>
+        <p class="muted small mb-0">
+            @(Model.Filter.Range.IsActive ? $"Figures for {Model.Filter.Range.Label}" : "Live figures per module"), generated @Model.GeneratedAtUtc.ToString("dd MMM yyyy HH:mm") UTC.
+        </p>
     </div>
 </div>
 
@@ -14,13 +16,24 @@
             <section class="panel module-summary" aria-labelledby="summary-module-@card.ModuleNumber">
                 <div class="module-report__eyebrow">Module @card.ModuleNumber · @card.ModuleName</div>
                 <h3 class="h5 mb-2" id="summary-module-@card.ModuleNumber">@card.Title</h3>
-                <p class="muted small module-summary__text">@card.Narrative</p>
+                @if (!string.IsNullOrWhiteSpace(card.Narrative))
+                {
+                    <p class="muted small module-summary__text">@card.Narrative</p>
+                }
+                @if (!string.IsNullOrWhiteSpace(card.EmptyInRangeMessage))
+                {
+                    <div class="module-summary__empty" role="status">@card.EmptyInRangeMessage</div>
+                }
+                @if (!string.IsNullOrWhiteSpace(card.ScopeNote))
+                {
+                    <p class="module-summary__scope">@card.ScopeNote</p>
+                }
 
                 <div class="module-summary__metrics">
                     @foreach (var m in card.Metrics)
                     {
                         <div class="module-summary__metric @(string.IsNullOrEmpty(m.Tone) ? "" : "is-" + m.Tone)">
-                            <span class="module-summary__label">@m.Label</span>
+                            <span class="module-summary__label">@m.Label@if (m.IsSnapshot){<span class="module-summary__now" title="Current state, not affected by the date range">Now</span>}</span>
                             <strong>@m.Value</strong>
                             @if (!string.IsNullOrWhiteSpace(m.Hint))
                             {

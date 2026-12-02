@@ -2,7 +2,11 @@
 @{
     ViewData["Title"] = "Reports & analytics";
     var dashboard = Model.Dashboard;
-    var windowLabel = $"{dashboard.WindowStartUtc:dd MMM yyyy} – {dashboard.WindowEndUtc:dd MMM yyyy} UTC · last {dashboard.WindowDays} days";
+    var filter = Model.Filter;
+    var range = filter.Range;
+    var windowLabel = range.IsActive
+        ? $"charts cover {range.Label} UTC"
+        : $"charts cover {dashboard.WindowStartUtc:dd MMM yyyy} – {dashboard.WindowEndUtc:dd MMM yyyy} UTC · last {dashboard.WindowDays} days";
 }
 
 <section class="section">
@@ -12,27 +16,41 @@
                 <div class="admin-hero__eyebrow">Reports &amp; analytics · One report per module</div>
                 <span class="badge-soft">Administrator</span>
                 <h2 class="mt-2 mb-1">Module reports</h2>
-                <p class="muted mb-0">Modules 1–5 each have a summary and a chart — charts cover @windowLabel.</p>
+                <p class="muted mb-0">Modules 1–5 each have a summary and a chart — @windowLabel.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-primary" asp-action="ExportPdf">Export PDF</a>
-                <a class="btn btn-ghost" asp-action="ExportBookings">Export bookings CSV</a>
+                <a class="btn btn-primary" asp-action="ExportPdf" asp-route-preset="@(range.IsActive ? ViewModelPreset(filter) : null)" asp-route-from="@(range.IsActive ? filter.From?.ToString("yyyy-MM-dd") : null)" asp-route-to="@(range.IsActive ? filter.To?.ToString("yyyy-MM-dd") : null)">Export PDF</a>
+                <a class="btn btn-ghost" asp-action="ExportBookings" asp-route-preset="@(range.IsActive ? ViewModelPreset(filter) : null)" asp-route-from="@(range.IsActive ? filter.From?.ToString("yyyy-MM-dd") : null)" asp-route-to="@(range.IsActive ? filter.To?.ToString("yyyy-MM-dd") : null)">Export bookings CSV</a>
                 <button type="button" class="btn btn-ghost" onclick="window.print()">Print summary</button>
             </div>
         </div>
 
-        <partial name="_ModuleSummaries" model="Model" />
+        <partial name="_ReportFilterBar" model="filter" />
 
-        <div class="module-summary__divider">
-            <h2 class="h5 mb-0">Module charts</h2>
-            <span class="muted small">One chart per module</span>
-        </div>
+        @if (filter.ShowSummaries)
+        {
+            <partial name="_ModuleSummaries" model="Model" />
+        }
 
-        <partial name="_ModuleReports" model="dashboard" />
+        @if (filter.ShowCharts)
+        {
+            <div class="module-summary__divider @(filter.ShowSummaries ? "" : "module-summary__divider--first")">
+                <h2 class="h5 mb-0">Module charts</h2>
+                <span class="muted small">One chart per module</span>
+            </div>
+
+            @await Html.PartialAsync("_ModuleReports", dashboard, new ViewDataDictionary(ViewData) { { "ReportModules", filter.SelectedModules } })
+        }
     </div>
 </section>
+
+@functions {
+    private static string? ViewModelPreset(ReportFilterViewModel f) =>
+        string.IsNullOrWhiteSpace(f.Preset) ? ReportPresets.Custom : f.Preset;
+}
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous"></script>
     <script src="~/js/module-reports.js" asp-append-version="true"></script>
+    <script src="~/js/report-filters.js" asp-append-version="true"></script>
 }
