@@ -30,8 +30,8 @@
     });
 
     const charts = [];
-    const applyChartTheme = () => {
-        const colors = themeColors();
+    const applyChartTheme = (override) => {
+        const colors = override || themeColors();
         Chart.defaults.color = colors.fg;
         charts.forEach((chart) => {
             // Mutate the raw config: chart.options is a resolver proxy and must not be copied or reassigned.
@@ -150,7 +150,39 @@
     });
 
     applyChartTheme();
-    window.addEventListener('kp-themechange', applyChartTheme);
+    window.addEventListener('kp-themechange', () => applyChartTheme());
+
+    // PNG captures (light theme, white background) for the PDF export, keyed by module number.
+    window.KPReportCharts = {
+        capture: () => {
+            const images = {};
+            // Jump any entry animation to its final frame so captures are never half-drawn.
+            charts.forEach((chart) => {
+                chart.options.animation = false;
+                chart.stop();
+            });
+            applyChartTheme({ fg: '#14231c', grid: 'rgba(20,35,28,0.12)', border: '#ffffff' });
+            try {
+                charts.forEach((chart) => {
+                    chart.render();
+                    const match = /^chartModule(\d)$/.exec(chart.canvas.id);
+                    if (!match) return;
+                    const source = chart.canvas;
+                    const flat = document.createElement('canvas');
+                    flat.width = source.width;
+                    flat.height = source.height;
+                    const ctx = flat.getContext('2d');
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, flat.width, flat.height);
+                    ctx.drawImage(source, 0, 0);
+                    images[match[1]] = flat.toDataURL('image/png');
+                });
+            } finally {
+                applyChartTheme();
+            }
+            return images;
+        }
+    };
 
     const redrawCharts = () => {
         charts.forEach((chart) => {

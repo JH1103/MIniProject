@@ -19,13 +19,15 @@
                 <p class="muted mb-0">Modules 1–5 each have a summary and a chart — @windowLabel.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-primary" asp-action="ExportPdf" asp-route-preset="@(range.IsActive ? ViewModelPreset(filter) : null)" asp-route-from="@(range.IsActive ? filter.From?.ToString("yyyy-MM-dd") : null)" asp-route-to="@(range.IsActive ? filter.To?.ToString("yyyy-MM-dd") : null)">Export PDF</a>
-                <a class="btn btn-ghost" asp-action="ExportBookings" asp-route-preset="@(range.IsActive ? ViewModelPreset(filter) : null)" asp-route-from="@(range.IsActive ? filter.From?.ToString("yyyy-MM-dd") : null)" asp-route-to="@(range.IsActive ? filter.To?.ToString("yyyy-MM-dd") : null)">Export bookings CSV</a>
+                <a class="btn btn-primary" id="export-pdf" href="@ExportUrl("ExportPdf")">Export PDF</a>
+                <a class="btn btn-ghost" id="export-csv" href="@ExportUrl("ExportBookings")" data-base-href="@Url.Action("ExportBookings")">Export CSV</a>
                 <button type="button" class="btn btn-ghost" onclick="window.print()">Print summary</button>
             </div>
         </div>
 
         <partial name="_ReportFilterBar" model="filter" />
+
+        <form method="post" asp-action="ExportPdf" id="export-pdf-form" class="d-none" aria-hidden="true"></form>
 
         @if (filter.ShowCharts)
         {
@@ -47,8 +49,32 @@
 </section>
 
 @functions {
-    private static string? ViewModelPreset(ReportFilterViewModel f) =>
-        string.IsNullOrWhiteSpace(f.Preset) ? ReportPresets.Custom : f.Preset;
+    // Fallback links (no JavaScript): the applied filter. The page script exports the live form values instead.
+    private string ExportUrl(string action)
+    {
+        var f = Model.Filter;
+        var query = new List<string>();
+        if (f.Range.IsActive)
+        {
+            var preset = string.IsNullOrWhiteSpace(f.Preset) ? ReportPresets.Custom : f.Preset;
+            query.Add("preset=" + Uri.EscapeDataString(preset));
+            if (preset == ReportPresets.Custom)
+            {
+                query.Add("from=" + f.Range.FromUtc.ToString("yyyy-MM-dd"));
+                query.Add("to=" + f.Range.ToInclusiveDate.ToString("yyyy-MM-dd"));
+            }
+        }
+        if (!f.AllModules)
+        {
+            query.AddRange(f.SelectedModules.Select(m => "modules=" + m));
+        }
+        if (f.ViewMode != ReportViewModes.Both)
+        {
+            query.Add("view=" + f.ViewMode);
+        }
+        var url = Url.Action(action) ?? string.Empty;
+        return query.Count == 0 ? url : url + "?" + string.Join("&", query);
+    }
 }
 
 @section Scripts {
