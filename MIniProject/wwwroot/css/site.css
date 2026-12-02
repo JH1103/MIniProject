@@ -1228,18 +1228,61 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   color: var(--muted);
   white-space: nowrap;
 }
-.staff-ops-select {
-  flex: 1 1 16rem;
-  min-width: min(100%, 16rem);
-  max-width: 36rem;
-  font-weight: 600;
-  color: var(--ink);
-  background-color: var(--surface-solid);
-  border-color: var(--card-line);
+.staff-ops-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  min-width: 0;
 }
-.staff-ops-select:focus {
+.staff-ops-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.95rem;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--surface-solid);
+  color: var(--nav-link);
+  font-weight: 600;
+  font-size: 0.92rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.staff-ops-tab:hover {
   border-color: var(--forest);
-  box-shadow: 0 0 0 0.2rem rgba(31, 77, 58, 0.2);
+  color: var(--ink);
+}
+.staff-ops-tab:focus-visible {
+  outline: none;
+  border-color: var(--forest);
+  box-shadow: 0 0 0 0.2rem rgba(31, 77, 58, 0.35);
+}
+.staff-ops-tab.is-active,
+.staff-ops-tab[aria-selected="true"] {
+  background: var(--forest);
+  border-color: var(--forest);
+  color: #fff;
+}
+.staff-ops-tab__badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: rgba(31, 77, 58, 0.14);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.staff-ops-tab.is-active .staff-ops-tab__badge,
+.staff-ops-tab[aria-selected="true"] .staff-ops-tab__badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+[data-theme="dark"] .staff-ops-tab__badge {
+  background: rgba(255, 255, 255, 0.14);
 }
 .staff-ops-panel[hidden] {
   display: none !important;
@@ -1249,8 +1292,16 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
     flex-direction: column;
     align-items: stretch;
   }
-  .staff-ops-select {
-    max-width: none;
+  .staff-ops-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scroll-snap-type: x proximity;
+  }
+  .staff-ops-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: start;
   }
 }
 .admin-ops-links {

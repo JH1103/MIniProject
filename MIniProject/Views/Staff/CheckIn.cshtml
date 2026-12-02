@@ -29,17 +29,12 @@
             </div>
         </div>
 
-        <div class="staff-ops-strip" id="staff-ops-switcher">
-            <label class="staff-ops-strip__label" for="staffOpsSelect">Staff operation</label>
-            <select id="staffOpsSelect"
-                    class="form-select staff-ops-select"
-                    aria-controls="staff-ops-panels"
-                    data-initial-op="@tab">
-                <option value="clearance">Member QR clearance desk</option>
-                <option value="approvals">Pending facility approvals (@pendingCount)</option>
-                <option value="timeline">Today's clubhouse timeline</option>
-            </select>
-        </div>
+        @{
+            ViewData["StaffOpsPendingCount"] = pendingCount;
+            ViewData["StaffOpsIncludeFacilities"] = false;
+            ViewData["StaffOpsInitial"] = tab;
+        }
+        <partial name="_StaffOpsTabs" />
 
         <div id="staff-ops-panels">
             <div class="staff-ops-panel" data-staff-op="clearance" id="op-clearance">
