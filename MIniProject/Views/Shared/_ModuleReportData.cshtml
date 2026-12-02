@@ -1,0 +1,21 @@
+@model AdminHomeDashboardViewModel
+@using System.Text.Encodings.Web
+@using System.Text.Json
+@{
+    var jsonOptions = new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.Default
+    };
+    var reportData = JsonSerializer.Serialize(new
+    {
+        meta = new { ranged = Model.IsFiltered, revenueBucket = Model.RevenueBucket },
+        bookingsByDay = Model.BookingsByDay,
+        facilityUsage = Model.FacilityUsage,
+        membersByPlan = Model.MembersByPlan,
+        checkInsByStaff = Model.CheckInsByStaff,
+        revenueByMonth = Model.RevenueByMonth
+    }, jsonOptions);
+}
+
+<script type="application/json" id="module-report-data">@Html.Raw(reportData)</script>

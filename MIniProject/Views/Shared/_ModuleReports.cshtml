@@ -1,109 +1,21 @@
 @model AdminHomeDashboardViewModel
-@using System.Text.Encodings.Web
-@using System.Text.Json
 @{
-    var jsonOptions = new JsonSerializerOptions
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Encoder = JavaScriptEncoder.Default
-    };
     var visibleModules = ViewData["ReportModules"] as IReadOnlyCollection<int>;
     bool Show(int moduleNumber) => visibleModules is null || visibleModules.Contains(moduleNumber);
-    var periodText = Model.IsFiltered ? "in " + Model.RangeLabel : "in the last " + Model.WindowDays + " days";
-    var reportData = JsonSerializer.Serialize(new
-    {
-        meta = new { ranged = Model.IsFiltered, revenueBucket = Model.RevenueBucket },
-        bookingsByDay = Model.BookingsByDay,
-        facilityUsage = Model.FacilityUsage,
-        membersByPlan = Model.MembersByPlan,
-        checkInsByStaff = Model.CheckInsByStaff,
-        revenueByMonth = Model.RevenueByMonth
-    }, jsonOptions);
 }
 
-<script type="application/json" id="module-report-data">@Html.Raw(reportData)</script>
+<partial name="_ModuleReportData" model="Model" />
 
 <div class="row g-4 module-reports">
-    @if (Show(1))
+    @foreach (var moduleNumber in new[] { 1, 2, 3, 4, 5 })
     {
-        <div class="col-lg-6">
-            <section class="panel chart-panel" aria-labelledby="module-1-title">
-                <div class="chart-panel__head">
-                    <div class="module-report__eyebrow">Module 1 · Booking Management</div>
-                    <h2 class="h5 mb-1" id="module-1-title">Bookings over time</h2>
-                    <p class="muted small mb-0">Facility bookings created @periodText.</p>
-                </div>
-                <div class="chart-canvas-wrap">
-                    <canvas id="chartModule1" aria-label="Module 1 bookings over time bar chart"></canvas>
-                </div>
-            </section>
-        </div>
-    }
+        if (!Show(moduleNumber))
+        {
+            continue;
+        }
 
-    @if (Show(2))
-    {
-        <div class="col-lg-6">
-            <section class="panel chart-panel" aria-labelledby="module-2-title">
-                <div class="chart-panel__head">
-                    <div class="module-report__eyebrow">Module 2 · Facility &amp; Inventory Registry</div>
-                    <h2 class="h5 mb-1" id="module-2-title">Facility utilisation</h2>
-                    <p class="muted small mb-0">Share of non-cancelled bookings per facility, bookings created @periodText.</p>
-                </div>
-                <div class="chart-canvas-wrap chart-canvas-wrap--square">
-                    <canvas id="chartModule2" aria-label="Module 2 facility utilisation pie chart"></canvas>
-                </div>
-            </section>
-        </div>
-    }
-
-    @if (Show(3))
-    {
-        <div class="col-lg-6">
-            <section class="panel chart-panel" aria-labelledby="module-3-title">
-                <div class="chart-panel__head">
-                    <div class="module-report__eyebrow">Module 3 · Membership &amp; Subscription</div>
-                    <h2 class="h5 mb-1" id="module-3-title">Active subscriptions by plan</h2>
-                    <p class="muted small mb-0">Current active, unexpired subscriptions per membership plan (snapshot as of now, not affected by the date range).</p>
-                </div>
-                <div class="chart-canvas-wrap">
-                    <canvas id="chartModule3" aria-label="Module 3 active subscriptions by plan bar chart"></canvas>
-                </div>
-            </section>
-        </div>
-    }
-
-    @if (Show(4))
-    {
-        <div class="col-lg-6">
-            <section class="panel chart-panel" aria-labelledby="module-4-title">
-                <div class="chart-panel__head d-flex flex-wrap justify-content-between align-items-start gap-2">
-                    <div>
-                        <div class="module-report__eyebrow">Module 4 · Visitor Access &amp; Check-in</div>
-                        <h2 class="h5 mb-1" id="module-4-title">Check-ins handled by staff</h2>
-                        <p class="muted small mb-0">Member check-ins processed per staff / admin @periodText.</p>
-                    </div>
-                    <a class="btn btn-sm btn-ghost" asp-controller="Reports" asp-action="StaffActivity">Detailed audit</a>
-                </div>
-                <div class="chart-canvas-wrap">
-                    <canvas id="chartModule4" aria-label="Module 4 check-ins handled by staff bar chart"></canvas>
-                </div>
-            </section>
-        </div>
-    }
-
-    @if (Show(5))
-    {
-        <div class="col-12">
-            <section class="panel chart-panel" aria-labelledby="module-5-title">
-                <div class="chart-panel__head">
-                    <div class="module-report__eyebrow">Module 5 · Payment &amp; Billing</div>
-                    <h2 class="h5 mb-1" id="module-5-title">Revenue trend</h2>
-                    <p class="muted small mb-0">@(Model.IsFiltered ? $"Completed payments (MYR) per {Model.RevenueBucket} {periodText}." : "Completed payments (MYR) per month over the last 6 months.")</p>
-                </div>
-                <div class="chart-canvas-wrap chart-canvas-wrap--wide">
-                    <canvas id="chartModule5" aria-label="Module 5 monthly revenue bar chart"></canvas>
-                </div>
-            </section>
+        <div class="@(moduleNumber == 5 ? "col-12" : "col-lg-6")">
+            @await Html.PartialAsync("_ModuleChartPanel", Model, new ViewDataDictionary(ViewData) { { "ModuleNumber", moduleNumber } })
         </div>
     }
 </div>

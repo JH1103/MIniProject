@@ -2382,10 +2382,14 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   .module-summary__list dd {
     color: #000 !important;
   }
-  .module-summaries > [class*="col-"] {
-    width: 100% !important;
-    flex: 0 0 100% !important;
-    max-width: 100% !important;
+  .module-row,
+  .module-row--paired {
+    display: block !important;
+    break-inside: avoid;
+  }
+  .module-row__summary,
+  .module-row__chart {
+    margin-bottom: 0.75rem;
   }
   .module-summary__divider {
     break-before: page;
@@ -2472,4 +2476,33 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   float: none;
   width: auto;
   font-size: 0.875rem;
+}
+
+/* Reports page: one row per module, summary left and chart right */
+.module-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.module-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: stretch;
+}
+.module-row__summary,
+.module-row__chart {
+  min-width: 0;
+}
+.module-row__summary > .module-summary,
+.module-row__chart > .chart-panel {
+  height: 100%;
+}
+@media (min-width: 992px) {
+  .module-row--paired {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .module-row--paired .module-reports .chart-canvas-wrap--wide {
+    height: 280px;
+  }
 }
