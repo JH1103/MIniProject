@@ -25,7 +25,12 @@ public class ReportsController : Controller
 
     public async Task<IActionResult> Index()
     {
-        var model = await _reportService.GetAdminHomeDashboardAsync();
+        var model = new ReportsIndexViewModel
+        {
+            Dashboard = await _reportService.GetAdminHomeDashboardAsync(),
+            Summaries = await _reportService.GetModuleSummariesAsync(),
+            GeneratedAtUtc = DateTime.UtcNow
+        };
         return View(model);
     }
 

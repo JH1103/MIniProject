@@ -1,0 +1,51 @@
+@model ReportsIndexViewModel
+
+<div class="module-summary__head">
+    <div>
+        <h2 class="h4 mb-1">Module summary reports</h2>
+        <p class="muted small mb-0">Live figures per module, generated @Model.GeneratedAtUtc.ToString("dd MMM yyyy HH:mm") UTC.</p>
+    </div>
+</div>
+
+<div class="row g-4 module-summaries">
+    @foreach (var card in Model.Summaries)
+    {
+        <div class="col-lg-6 @(card.ModuleNumber == 5 ? "col-xl-12" : "")">
+            <section class="panel module-summary" aria-labelledby="summary-module-@card.ModuleNumber">
+                <div class="module-report__eyebrow">Module @card.ModuleNumber · @card.ModuleName</div>
+                <h3 class="h5 mb-2" id="summary-module-@card.ModuleNumber">@card.Title</h3>
+                <p class="muted small module-summary__text">@card.Narrative</p>
+
+                <div class="module-summary__metrics">
+                    @foreach (var m in card.Metrics)
+                    {
+                        <div class="module-summary__metric @(string.IsNullOrEmpty(m.Tone) ? "" : "is-" + m.Tone)">
+                            <span class="module-summary__label">@m.Label</span>
+                            <strong>@m.Value</strong>
+                            @if (!string.IsNullOrWhiteSpace(m.Hint))
+                            {
+                                <span class="module-summary__hint">@m.Hint</span>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @if (card.Breakdown.Count > 0)
+                {
+                    <div class="module-summary__breakdown">
+                        <div class="module-summary__breakdown-title">@card.BreakdownTitle</div>
+                        <dl class="module-summary__list">
+                            @foreach (var row in card.Breakdown)
+                            {
+                                <div>
+                                    <dt>@row.Label</dt>
+                                    <dd>@row.Count.ToString("N0")</dd>
+                                </div>
+                            }
+                        </dl>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+</div>
