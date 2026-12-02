@@ -8,6 +8,7 @@
     }
 
     const data = JSON.parse(dataEl.textContent || '{}');
+    const meta = data.meta || {};
     const palette = ['#1f4d3a', '#2f7a6d', '#c4a35a', '#123528', '#7a9e8e', '#b08a3a', '#4a6b5c', '#8a6a20', '#3d5c4f', '#9b3b2f'];
 
     const emptyMessage = (canvasId, text) => {
@@ -57,6 +58,7 @@
     Chart.defaults.color = themeColors().fg;
 
     const barChart = (canvasId, items, valueKey, options) => {
+        if (!document.getElementById(canvasId)) return;
         if (!items || !items.length || items.every((x) => !x[valueKey])) {
             emptyMessage(canvasId, options.empty);
             return;
@@ -95,11 +97,13 @@
         label: 'Bookings',
         color: 'rgba(31, 77, 58, 0.75)',
         maxBar: 28,
-        empty: 'No bookings in this window yet.'
+        empty: meta.ranged ? 'No bookings in this date range.' : 'No bookings in this window yet.'
     });
 
-    if (!data.facilityUsage || !data.facilityUsage.length) {
-        emptyMessage('chartModule2', 'No facility usage in this window yet.');
+    if (!document.getElementById('chartModule2')) {
+        // Module 2 chart not shown.
+    } else if (!data.facilityUsage || !data.facilityUsage.length) {
+        emptyMessage('chartModule2', meta.ranged ? 'No facility usage in this date range.' : 'No facility usage in this window yet.');
     } else {
         charts.push(new Chart(document.getElementById('chartModule2'), {
             type: 'pie',
@@ -130,7 +134,7 @@
         label: 'Check-ins',
         color: 'rgba(196, 163, 90, 0.85)',
         horizontal: true,
-        empty: 'No member check-ins in this window yet.'
+        empty: meta.ranged ? 'No member check-ins in this date range.' : 'No member check-ins in this window yet.'
     });
 
     barChart('chartModule5', data.revenueByMonth, 'amount', {
@@ -138,7 +142,7 @@
         color: 'rgba(31, 77, 58, 0.8)',
         precision: 2,
         maxBar: 56,
-        empty: 'No completed payments in the last 6 months.'
+        empty: meta.ranged ? 'No completed payments in this date range.' : 'No completed payments in the last 6 months.'
     });
 
     applyChartTheme();

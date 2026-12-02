@@ -23,15 +23,44 @@ public class ReportsController : Controller
         _pdfService = pdfService;
     }
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(ReportFilterViewModel filter)
     {
+        ResolveRange(filter);
+        var range = filter.Range.IsActive ? filter.Range : null;
+
         var model = new ReportsIndexViewModel
         {
-            Dashboard = await _reportService.GetAdminHomeDashboardAsync(),
-            Summaries = await _reportService.GetModuleSummariesAsync(),
+            Filter = filter,
+            Dashboard = filter.ShowCharts
+                ? await _reportService.GetAdminHomeDashboardAsync(range)
+                : new AdminHomeDashboardViewModel(),
+            Summaries = filter.ShowSummaries
+                ? await _reportService.GetModuleSummariesAsync(range, filter.SelectedModules)
+                : [],
             GeneratedAtUtc = DateTime.UtcNow
         };
         return View(model);
+    }
+
+    private void ResolveRange(ReportFilterViewModel filter)
+    {
+        bool HasBindingError(string key) =>
+            ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0;
+
+        if (HasBindingError(nameof(ReportFilterViewModel.From)) || HasBindingError(nameof(ReportFilterViewModel.To)))
+        {
+            filter.From = null;
+            filter.To = null;
+            filter.Range = new ReportRange { Label = ReportRange.None.Label, Error = "Enter valid From and To dates." };
+            return;
+        }
+
+        filter.Range = ReportRange.Resolve(filter.Preset, filter.From, filter.To, DateTime.UtcNow);
+        if (filter.Range.IsActive)
+        {
+            filter.From = filter.Range.FromUtc;
+            filter.To = filter.Range.ToInclusiveDate;
+        }
     }
 
     /// <summary>
@@ -72,9 +101,19 @@ public class ReportsController : Controller
     private static string EscapeCsv(string? value) =>
         (value ?? string.Empty).Replace("\"", "\"\"");
 
-    public async Task<IActionResult> ExportBookings()
+    public async Task<IActionResult> ExportBookings(ReportFilterViewModel filter)
     {
-        var rows = await _db.Bookings
+        ResolveRange(filter);
+
+        var query = _db.Bookings.AsQueryable();
+        if (filter.Range.IsActive)
+        {
+            var from = filter.Range.FromUtc;
+            var to = filter.Range.ToExclusiveUtc;
+            query = query.Where(b => b.CreatedAt >= from && b.CreatedAt < to);
+        }
+
+        var rows = await query
             .Include(b => b.Facility)
             .Include(b => b.Member)
             .OrderByDescending(b => b.StartUtc)
@@ -82,18 +121,19 @@ public class ReportsController : Controller
             .ToListAsync();
 
         var sb = new StringBuilder();
-        sb.AppendLine("Id,Facility,Member,StartUtc,EndUtc,Status,Amount");
+        sb.AppendLine("Id,Facility,Member,StartUtc,EndUtc,Status,Amount,CreatedUtc");
         foreach (var b in rows)
         {
-            sb.AppendLine($"{b.Id},\"{b.Facility?.Name}\",\"{b.Member?.FullName}\",{b.StartUtc:u},{b.EndUtc:u},{b.Status},{b.Amount}");
+            sb.AppendLine($"{b.Id},\"{b.Facility?.Name}\",\"{b.Member?.FullName}\",{b.StartUtc:u},{b.EndUtc:u},{b.Status},{b.Amount},{b.CreatedAt:u}");
         }
 
         return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"bookings-{DateTime.UtcNow:yyyyMMdd}.csv");
     }
 
-    public async Task<IActionResult> ExportPdf()
+    public async Task<IActionResult> ExportPdf(ReportFilterViewModel filter)
     {
-        var stats = await _reportService.GetDashboardStatsAsync();
+        ResolveRange(filter);
+        var stats = await _reportService.GetDashboardStatsAsync(filter.Range.IsActive ? filter.Range : null);
         var clubName = await _db.SystemSettings
             .Where(s => s.Key == "ClubhouseName")
             .Select(s => s.Value)

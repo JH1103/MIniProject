@@ -10,6 +10,15 @@ public class AdminHomeDashboardViewModel
 {
     public int WindowDays { get; set; } = 90;
 
+    /// <summary>True when an explicit date range from the Reports filter bar is applied.</summary>
+    public bool IsFiltered { get; set; }
+
+    /// <summary>Label of the applied date range (only meaningful when <see cref="IsFiltered"/>).</summary>
+    public string RangeLabel { get; set; } = string.Empty;
+
+    /// <summary>"day" or "month": bucket size of the Module 5 revenue chart.</summary>
+    public string RevenueBucket { get; set; } = "month";
+
     public DateTime WindowStartUtc { get; set; }
     public DateTime WindowEndUtc { get; set; }
 

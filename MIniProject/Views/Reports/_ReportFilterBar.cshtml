@@ -1,0 +1,78 @@
+@model ReportFilterViewModel
+@{
+    var range = Model.Range;
+    var customMode = Model.Preset == ReportPresets.Custom || (string.IsNullOrWhiteSpace(Model.Preset) && (Model.From != null || Model.To != null));
+    var presetValue = customMode ? ReportPresets.Custom : (Model.Preset ?? "");
+    var datesLocked = range.IsActive && !customMode;
+}
+
+<form method="get" asp-controller="Reports" asp-action="Index" class="panel report-filter mb-4" id="report-filter-form" novalidate>
+    <div class="report-filter__head">
+        <h3 class="h5 mb-0">Filter reports</h3>
+        <div class="report-filter__active" aria-live="polite">
+            @if (Model.IsDefault)
+            {
+                <span class="report-filter__chip">Showing: default view</span>
+            }
+            else
+            {
+                <span class="report-filter__chip is-active">Showing: @(range.IsActive ? range.Label : "Default period") · @Model.SelectionLabel</span>
+            }
+        </div>
+    </div>
+
+    @if (range.Error != null)
+    {
+        <div class="alert alert-danger py-2 mt-3 mb-0" role="alert" id="report-filter-error">@range.Error The default view is shown instead.</div>
+    }
+    else
+    {
+        <div class="alert alert-danger py-2 mt-3 mb-0 d-none" role="alert" id="report-filter-error"></div>
+    }
+
+    <div class="row g-3 align-items-end mt-1">
+        <div class="col-md-3">
+            <label class="form-label" for="preset">Date range</label>
+            <select id="preset" name="preset" class="form-select">
+                @foreach (var (value, text) in ReportPresets.All)
+                {
+                    <option value="@value" selected="@(value == presetValue)">@text</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label" for="from">From</label>
+            <input id="from" name="from" type="date" class="form-control" value="@Model.From?.ToString("yyyy-MM-dd")" disabled="@datesLocked" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label" for="to">To</label>
+            <input id="to" name="to" type="date" class="form-control" value="@Model.To?.ToString("yyyy-MM-dd")" disabled="@datesLocked" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label" for="view">View</label>
+            <select id="view" name="view" class="form-select">
+                <option value="both" selected="@(Model.ViewMode == ReportViewModes.Both)">Summary + charts</option>
+                <option value="summary" selected="@(Model.ViewMode == ReportViewModes.Summary)">Summary only</option>
+                <option value="chart" selected="@(Model.ViewMode == ReportViewModes.Chart)">Charts only</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary">Apply</button>
+            <a class="btn btn-ghost" asp-controller="Reports" asp-action="Index">Reset</a>
+        </div>
+    </div>
+
+    <fieldset class="report-filter__modules mt-3">
+        <legend class="form-label mb-2">Report type <span class="muted small">(none selected = all modules)</span></legend>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var (number, name) in ReportFilterViewModel.ModuleOptions)
+            {
+                var checkedValue = !Model.AllModules && Model.ShowsModule(number);
+                <label class="report-filter__module">
+                    <input type="checkbox" name="modules" value="@number" checked="@checkedValue" />
+                    <span>Module @number · @name</span>
+                </label>
+            }
+        </div>
+    </fieldset>
+</form>

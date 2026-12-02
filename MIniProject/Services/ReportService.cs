@@ -7,7 +7,7 @@ using MIniProject.ViewModels;
 
 namespace MIniProject.Services;
 
-public class ReportService
+public partial class ReportService
 {
     private readonly ApplicationDbContext _db;
     private readonly UserManager<ApplicationUser> _userManager;
@@ -18,8 +18,23 @@ public class ReportService
         _userManager = userManager;
     }
 
-    public async Task<DashboardStats> GetDashboardStatsAsync(CancellationToken ct = default)
+    public async Task<DashboardStats> GetDashboardStatsAsync(CancellationToken ct = default) =>
+        await GetDashboardStatsAsync(null, ct);
+
+    /// <summary>
+    /// Dashboard / PDF statistics. When <paramref name="range"/> is active, revenue, booking totals,
+    /// cancellation ratio, facility demand and peak hours cover bookings created (and payments completed)
+    /// in that range; "now" figures (today, pending approvals, members, facilities) are unchanged.
+    /// </summary>
+    public async Task<DashboardStats> GetDashboardStatsAsync(ReportRange? range, CancellationToken ct = default)
     {
+        var ranged = range is { IsActive: true };
+        var rangeFrom = ranged ? range!.FromUtc : DateTime.MinValue;
+        var rangeTo = ranged ? range!.ToExclusiveUtc : DateTime.MaxValue;
+        IQueryable<Booking> ScopedBookings() => ranged
+            ? _db.Bookings.Where(b => b.CreatedAt >= rangeFrom && b.CreatedAt < rangeTo)
+            : _db.Bookings;
+
         var today = DateTime.UtcNow.Date;
         var tomorrow = today.AddDays(1);
         var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -33,22 +48,24 @@ public class ReportService
         var totalFacilities = await _db.Facilities.CountAsync(f => f.IsActive, ct);
         var registeredMembers = await _db.Users.CountAsync(ct);
 
+        var revenueFrom = ranged ? rangeFrom : monthStart;
+        var revenueTo = ranged ? rangeTo : nextMonth;
         var revenueMonth = await _db.PaymentTransactions
             .Where(p => p.Status == PaymentStatus.Completed &&
                         p.CompletedAt != null &&
-                        p.CompletedAt.Value >= monthStart &&
-                        p.CompletedAt.Value < nextMonth)
+                        p.CompletedAt.Value >= revenueFrom &&
+                        p.CompletedAt.Value < revenueTo)
             .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
 
-        var totalBookings = await _db.Bookings.CountAsync(b => b.Status != BookingStatus.Cancelled, ct);
-        var confirmedBookings = await _db.Bookings.CountAsync(b =>
+        var totalBookings = await ScopedBookings().CountAsync(b => b.Status != BookingStatus.Cancelled, ct);
+        var confirmedBookings = await ScopedBookings().CountAsync(b =>
             b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Completed, ct);
-        var cancelledBookings = await _db.Bookings.CountAsync(b => b.Status == BookingStatus.Cancelled, ct);
+        var cancelledBookings = await ScopedBookings().CountAsync(b => b.Status == BookingStatus.Cancelled, ct);
         var cancellationRatio = totalBookings + cancelledBookings == 0
             ? 0m
             : Math.Round(100m * cancelledBookings / (totalBookings + cancelledBookings), 1);
 
-        var facilityUsage = await _db.Bookings
+        var facilityUsage = await ScopedBookings()
             .Where(b => b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Completed)
             .GroupBy(b => b.Facility!.Name)
             .Select(g => new FacilityUsageStat
@@ -62,7 +79,7 @@ public class ReportService
             .Take(10)
             .ToListAsync(ct);
 
-        var peakHours = await _db.Bookings
+        var peakHours = await ScopedBookings()
             .Where(b => b.Status != BookingStatus.Cancelled)
             .GroupBy(b => b.StartUtc.Hour)
             .Select(g => new PeakHourStat { Hour = g.Key, Count = g.Count() })
@@ -93,7 +110,9 @@ public class ReportService
             RevenueThisMonth = revenueMonth,
             FacilityUsage = facilityUsage,
             PeakHours = peakHours,
-            MembershipTiers = membershipTiers
+            MembershipTiers = membershipTiers,
+            IsRanged = ranged,
+            PeriodLabel = ranged ? range!.Label : string.Empty
         };
     }
 
@@ -250,12 +269,35 @@ public class ReportService
     /// </summary>
     public async Task<AdminHomeDashboardViewModel> GetAdminHomeDashboardAsync(
         int windowDays = 90,
+        CancellationToken ct = default) =>
+        await GetAdminHomeDashboardAsync(null, windowDays, ct);
+
+    /// <summary>
+    /// Same as above but when <paramref name="range"/> is active the charts cover that range instead:
+    /// bookings, facility usage and check-ins follow it, Module 5 revenue is bucketed per day (up to 62 days)
+    /// or per month, and the Module 3 plan chart stays a current snapshot.
+    /// </summary>
+    public async Task<AdminHomeDashboardViewModel> GetAdminHomeDashboardAsync(
+        ReportRange? range,
+        int windowDays = 90,
         CancellationToken ct = default)
     {
-        windowDays = Math.Clamp(windowDays, 7, 365);
-        var endUtc = DateTime.UtcNow;
-        var startUtc = endUtc.Date.AddDays(-(windowDays - 1));
-        var today = endUtc.Date;
+        var ranged = range is { IsActive: true };
+        DateTime startUtc, endUtc;
+        if (ranged)
+        {
+            startUtc = range!.FromUtc;
+            endUtc = range.ToExclusiveUtc.AddTicks(-1);
+            windowDays = range.Days;
+        }
+        else
+        {
+            windowDays = Math.Clamp(windowDays, 7, 365);
+            endUtc = DateTime.UtcNow;
+            startUtc = endUtc.Date.AddDays(-(windowDays - 1));
+        }
+
+        var today = DateTime.UtcNow.Date;
 
         var bookingsInWindow = await _db.Bookings
             .AsNoTracking()
@@ -284,8 +326,16 @@ public class ReportService
             });
         }
 
-        // Collapse dense daily bars for long windows: weekly buckets when > 45 days.
-        if (windowDays > 45)
+        // Collapse dense daily bars for long windows: monthly buckets when > 370 days, weekly when > 45.
+        if (windowDays > 370)
+        {
+            bookingsByDay = bookingsInWindow
+                .GroupBy(b => new DateTime(b.CreatedAt.Year, b.CreatedAt.Month, 1))
+                .OrderBy(g => g.Key)
+                .Select(g => new NamedCountStat { Label = g.Key.ToString("MMM yyyy"), Count = g.Count() })
+                .ToList();
+        }
+        else if (windowDays > 45)
         {
             bookingsByDay = bookingsInWindow
                 .GroupBy(b =>
@@ -335,29 +385,54 @@ public class ReportService
             .Take(10)
             .ToList();
 
-        // Module 5: completed payment revenue per month (last 6 months).
+        // Module 5: completed payment revenue (last 6 months by default, otherwise bucketed over the range).
         var revenueStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-5);
+        var queryStart = ranged ? startUtc : revenueStart;
+        var rangeEndExclusive = ranged ? range!.ToExclusiveUtc : DateTime.MaxValue;
         var payments = await _db.PaymentTransactions
             .AsNoTracking()
             .Where(p => p.Status == PaymentStatus.Completed &&
                         p.CompletedAt != null &&
-                        p.CompletedAt.Value >= revenueStart)
+                        p.CompletedAt.Value >= queryStart &&
+                        p.CompletedAt.Value < rangeEndExclusive)
             .Select(p => new { CompletedAt = p.CompletedAt!.Value, p.Amount })
             .ToListAsync(ct);
 
-        var revenueByMonth = new List<NamedAmountStat>();
-        for (var i = 0; i < 6; i++)
+        var revenueBuckets = new List<(DateTime Start, DateTime End, string Label)>();
+        var revenueBucket = "month";
+        if (!ranged)
         {
-            var monthStart = revenueStart.AddMonths(i);
-            var monthEnd = monthStart.AddMonths(1);
-            revenueByMonth.Add(new NamedAmountStat
+            for (var i = 0; i < 6; i++)
             {
-                Label = monthStart.ToString("MMM yyyy"),
-                Amount = payments
-                    .Where(p => p.CompletedAt >= monthStart && p.CompletedAt < monthEnd)
-                    .Sum(p => p.Amount)
-            });
+                var monthStart = revenueStart.AddMonths(i);
+                revenueBuckets.Add((monthStart, monthStart.AddMonths(1), monthStart.ToString("MMM yyyy")));
+            }
         }
+        else if (range!.Days <= 62)
+        {
+            revenueBucket = "day";
+            for (var day = startUtc; day < rangeEndExclusive; day = day.AddDays(1))
+            {
+                revenueBuckets.Add((day, day.AddDays(1), day.ToString("dd MMM")));
+            }
+        }
+        else
+        {
+            for (var m = new DateTime(startUtc.Year, startUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+                 m < rangeEndExclusive;
+                 m = m.AddMonths(1))
+            {
+                revenueBuckets.Add((m, m.AddMonths(1), m.ToString("MMM yyyy")));
+            }
+        }
+
+        var revenueByMonth = revenueBuckets
+            .Select(b => new NamedAmountStat
+            {
+                Label = b.Label,
+                Amount = payments.Where(p => p.CompletedAt >= b.Start && p.CompletedAt < b.End).Sum(p => p.Amount)
+            })
+            .ToList();
 
         var revenueInWindow = payments
             .Where(p => p.CompletedAt >= startUtc && p.CompletedAt <= endUtc)
@@ -368,6 +443,9 @@ public class ReportService
         return new AdminHomeDashboardViewModel
         {
             WindowDays = windowDays,
+            IsFiltered = ranged,
+            RangeLabel = ranged ? range!.Label : string.Empty,
+            RevenueBucket = revenueBucket,
             WindowStartUtc = startUtc,
             WindowEndUtc = endUtc,
             BookingsInWindow = bookingsInWindow.Count,
@@ -387,7 +465,18 @@ public class ReportService
     /// Builds one compact summary card per module (Modules 1-5) for the Reports page.
     /// All figures come from live database queries; Module 6 (Reporting) has no card.
     /// </summary>
-    public async Task<List<ModuleSummaryCard>> GetModuleSummariesAsync(CancellationToken ct = default)
+    public async Task<List<ModuleSummaryCard>> GetModuleSummariesAsync(CancellationToken ct = default) =>
+        await GetModuleSummariesAsync(null, null, ct);
+
+    /// <summary>
+    /// Summary cards for the requested <paramref name="modules"/> (null = all). When <paramref name="range"/>
+    /// is active, figures that describe activity are limited to it; current-state figures stay "as of now"
+    /// and are flagged <see cref="SummaryMetric.IsSnapshot"/>.
+    /// </summary>
+    public async Task<List<ModuleSummaryCard>> GetModuleSummariesAsync(
+        ReportRange? range,
+        IReadOnlyCollection<int>? modules,
+        CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
         var today = now.Date;
@@ -395,15 +484,56 @@ public class ReportService
         var lastMonthStart = monthStart.AddMonths(-1);
         var nextMonthStart = monthStart.AddMonths(1);
         var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var ranged = range is { IsActive: true };
+        bool Wants(int n) => modules is null || modules.Contains(n);
 
-        return
-        [
-            await BuildBookingSummaryAsync(monthStart, lastMonthStart, nextMonthStart, ct),
-            await BuildFacilitySummaryAsync(now, ct),
-            await BuildMembershipSummaryAsync(today, ct),
-            await BuildCheckInSummaryAsync(now, today, weekStart, monthStart, ct),
-            await BuildPaymentSummaryAsync(now, monthStart, lastMonthStart, nextMonthStart, ct)
-        ];
+        var cards = new List<ModuleSummaryCard>();
+        if (Wants(1))
+        {
+            cards.Add(ranged
+                ? await BuildBookingRangeSummaryAsync(range!, ct)
+                : await BuildBookingSummaryAsync(monthStart, lastMonthStart, nextMonthStart, ct));
+        }
+
+        if (Wants(2))
+        {
+            var facility = await BuildFacilitySummaryAsync(now, ranged ? range : null, ct);
+            if (ranged)
+            {
+                foreach (var metric in facility.Metrics.Where(m => m.Label != "Utilisation"))
+                {
+                    metric.IsSnapshot = true;
+                }
+
+                facility.BreakdownTitle += " (now)";
+                facility.ScopeNote = "Follows the date range: Utilisation. Current snapshot (marked Now): facilities, inventory and rentals.";
+            }
+
+            cards.Add(facility);
+        }
+
+        if (Wants(3))
+        {
+            cards.Add(ranged
+                ? await BuildMembershipRangeSummaryAsync(range!, today, ct)
+                : await BuildMembershipSummaryAsync(today, ct));
+        }
+
+        if (Wants(4))
+        {
+            cards.Add(ranged
+                ? await BuildCheckInRangeSummaryAsync(range!, now, today, ct)
+                : await BuildCheckInSummaryAsync(now, today, weekStart, monthStart, ct));
+        }
+
+        if (Wants(5))
+        {
+            cards.Add(ranged
+                ? await BuildPaymentRangeSummaryAsync(range!, now, ct)
+                : await BuildPaymentSummaryAsync(now, monthStart, lastMonthStart, nextMonthStart, ct));
+        }
+
+        return cards;
     }
 
     private async Task<ModuleSummaryCard> BuildBookingSummaryAsync(
@@ -464,10 +594,14 @@ public class ReportService
         };
     }
 
-    private async Task<ModuleSummaryCard> BuildFacilitySummaryAsync(DateTime now, CancellationToken ct)
+    private async Task<ModuleSummaryCard> BuildFacilitySummaryAsync(DateTime now, ReportRange? range, CancellationToken ct)
     {
-        const int utilisationDays = 30;
-        var utilStart = now.Date.AddDays(-(utilisationDays - 1));
+        var ranged = range is { IsActive: true };
+        var utilStart = ranged ? range!.FromUtc : now.Date.AddDays(-29);
+        var utilEndExclusive = ranged ? range!.ToExclusiveUtc : now.Date.AddDays(1);
+        var effectiveEnd = utilEndExclusive < now.Date.AddDays(1) ? utilEndExclusive : now.Date.AddDays(1);
+        var utilisationDays = Math.Max(0, (int)(effectiveEnd - utilStart).TotalDays);
+        var periodText = ranged ? range!.Label : $"the last {utilisationDays} days";
 
         var facilities = await _db.Facilities
             .AsNoTracking()
@@ -479,7 +613,7 @@ public class ReportService
 
         var bookedHours = (await _db.Bookings
                 .AsNoTracking()
-                .Where(b => b.StartUtc >= utilStart && b.StartUtc <= now &&
+                .Where(b => b.StartUtc >= utilStart && b.StartUtc < utilEndExclusive && b.StartUtc <= now &&
                             (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Completed))
                 .Select(b => new { b.StartUtc, b.EndUtc })
                 .ToListAsync(ct))
@@ -523,7 +657,7 @@ public class ReportService
 
         var narrative =
             $"{activeFacilities.Count} active facilities ({unavailable} in maintenance or closed). " +
-            $"Utilisation was {utilisation:0.#}% of open hours over the last {utilisationDays} days. " +
+            $"Utilisation was {utilisation:0.#}% of open hours over {periodText}. " +
             $"{rentedOut} equipment units are currently rented out" +
             (notReturned > 0 ? $", {notReturned} past due." : ".");
 
@@ -536,7 +670,7 @@ public class ReportService
             Metrics =
             [
                 new() { Label = "Active facilities", Value = activeFacilities.Count.ToString("N0"), Hint = $"{facilities.Count} registered" },
-                new() { Label = "Utilisation", Value = $"{utilisation:0.#}%", Hint = $"Booked vs open hours, last {utilisationDays} days" },
+                new() { Label = "Utilisation", Value = $"{utilisation:0.#}%", Hint = $"Booked vs open hours, {(ranged ? "selected range" : $"last {utilisationDays} days")}" },
                 new() { Label = "Unavailable", Value = unavailable.ToString("N0"), Hint = "Maintenance or closed", Tone = unavailable > 0 ? "warn" : "" },
                 new() { Label = "Inventory units", Value = unitsInStock.ToString("N0"), Hint = $"{inventoryItems} items, excl. retired" },
                 new() { Label = "Rentals out", Value = rentedOut.ToString("N0"), Hint = $"{reserved} reserved, awaiting pickup" },
@@ -839,6 +973,10 @@ public class DashboardStats
     public List<FacilityUsageStat> FacilityUsage { get; set; } = [];
     public List<PeakHourStat> PeakHours { get; set; } = [];
     public List<MembershipTierStat> MembershipTiers { get; set; } = [];
+
+    /// <summary>True when revenue and booking figures cover a chosen date range instead of the current month.</summary>
+    public bool IsRanged { get; set; }
+    public string PeriodLabel { get; set; } = string.Empty;
 }
 
 public class FacilityUsageStat
