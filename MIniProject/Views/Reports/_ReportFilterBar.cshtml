@@ -6,9 +6,10 @@
     var datesLocked = range.IsActive && !customMode;
 }
 
-<form method="get" asp-controller="Reports" asp-action="Index" class="panel report-filter mb-4" id="report-filter-form" novalidate>
+<form method="get" asp-controller="Reports" asp-action="Index" class="panel report-filter mb-4" id="report-filter-form" aria-describedby="report-filter-status" novalidate>
     <div class="report-filter__head">
         <h3 class="h5 mb-0">Filter reports</h3>
+        <span id="report-filter-status" class="report-filter__status" role="status" aria-live="polite"></span>
         <div class="report-filter__active" aria-live="polite">
             @if (Model.IsDefault)
             {
@@ -57,7 +58,7 @@
             </select>
         </div>
         <div class="col-md-3 d-flex gap-2">
-            <button type="submit" class="btn btn-primary">Apply</button>
+            <noscript><button type="submit" class="btn btn-primary">Apply</button></noscript>
             <a class="btn btn-ghost" asp-controller="Reports" asp-action="Index">Reset</a>
         </div>
     </div>

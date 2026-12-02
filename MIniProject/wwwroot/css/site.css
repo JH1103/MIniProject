@@ -2404,6 +2404,17 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   align-items: center;
   gap: 0.75rem;
 }
+.report-filter__status {
+  flex: 1 1 auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.report-filter__status:empty {
+  display: none;
+}
+.report-filter.is-updating {
+  cursor: progress;
+}
 .report-filter__chip {
   display: inline-block;
   padding: 0.25rem 0.75rem;
