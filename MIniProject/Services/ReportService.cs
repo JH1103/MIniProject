@@ -383,6 +383,405 @@ public class ReportService
         };
     }
 
+    /// <summary>
+    /// Builds one compact summary card per module (Modules 1-5) for the Reports page.
+    /// All figures come from live database queries; Module 6 (Reporting) has no card.
+    /// </summary>
+    public async Task<List<ModuleSummaryCard>> GetModuleSummariesAsync(CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        var today = now.Date;
+        var monthStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var lastMonthStart = monthStart.AddMonths(-1);
+        var nextMonthStart = monthStart.AddMonths(1);
+        var weekStart = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+
+        return
+        [
+            await BuildBookingSummaryAsync(monthStart, lastMonthStart, nextMonthStart, ct),
+            await BuildFacilitySummaryAsync(now, ct),
+            await BuildMembershipSummaryAsync(today, ct),
+            await BuildCheckInSummaryAsync(now, today, weekStart, monthStart, ct),
+            await BuildPaymentSummaryAsync(now, monthStart, lastMonthStart, nextMonthStart, ct)
+        ];
+    }
+
+    private async Task<ModuleSummaryCard> BuildBookingSummaryAsync(
+        DateTime monthStart, DateTime lastMonthStart, DateTime nextMonthStart, CancellationToken ct)
+    {
+        var byStatus = await _db.Bookings
+            .AsNoTracking()
+            .GroupBy(b => b.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        int Count(params BookingStatus[] statuses) =>
+            byStatus.Where(x => statuses.Contains(x.Status)).Sum(x => x.Count);
+
+        var total = byStatus.Sum(x => x.Count);
+        var confirmed = Count(BookingStatus.Confirmed, BookingStatus.Completed);
+        var pending = Count(BookingStatus.Pending);
+        var awaitingPayment = Count(BookingStatus.AwaitingPayment);
+        var cancelled = Count(BookingStatus.Cancelled);
+        var noShow = Count(BookingStatus.NoShow);
+
+        var thisMonth = await _db.Bookings.CountAsync(
+            b => b.CreatedAt >= monthStart && b.CreatedAt < nextMonthStart, ct);
+        var lastMonth = await _db.Bookings.CountAsync(
+            b => b.CreatedAt >= lastMonthStart && b.CreatedAt < monthStart, ct);
+
+        var cancelRate = total == 0 ? 0m : Math.Round(100m * cancelled / total, 1);
+        var narrative = total == 0
+            ? "No bookings have been recorded yet."
+            : $"{total} bookings in total, {confirmed} confirmed or completed. " +
+              $"{pending} awaiting approval and {cancelRate:0.#}% cancelled. " +
+              $"{DescribeTrend(thisMonth, lastMonth, "bookings created")}";
+
+        return new ModuleSummaryCard
+        {
+            ModuleNumber = 1,
+            ModuleName = "Booking Management",
+            Title = "Booking summary",
+            Narrative = narrative,
+            Metrics =
+            [
+                new() { Label = "Total bookings", Value = total.ToString("N0") },
+                new() { Label = "Confirmed", Value = confirmed.ToString("N0"), Hint = "Confirmed + completed", Tone = "good" },
+                new() { Label = "Pending approval", Value = pending.ToString("N0"), Tone = pending > 0 ? "warn" : "" },
+                new() { Label = "Cancelled", Value = cancelled.ToString("N0"), Hint = $"{cancelRate:0.#}% of all bookings" },
+                new() { Label = "This month", Value = thisMonth.ToString("N0"), Hint = $"Created since {monthStart:dd MMM}" },
+                new() { Label = "Last month", Value = lastMonth.ToString("N0"), Hint = TrendHint(thisMonth, lastMonth) }
+            ],
+            BreakdownTitle = "All bookings by status",
+            Breakdown =
+            [
+                new() { Label = "Confirmed / completed", Count = confirmed },
+                new() { Label = "Pending approval", Count = pending },
+                new() { Label = "Awaiting payment", Count = awaitingPayment },
+                new() { Label = "Cancelled", Count = cancelled },
+                new() { Label = "No-show", Count = noShow }
+            ]
+        };
+    }
+
+    private async Task<ModuleSummaryCard> BuildFacilitySummaryAsync(DateTime now, CancellationToken ct)
+    {
+        const int utilisationDays = 30;
+        var utilStart = now.Date.AddDays(-(utilisationDays - 1));
+
+        var facilities = await _db.Facilities
+            .AsNoTracking()
+            .Select(f => new { f.IsActive, f.Status, f.OpenTime, f.CloseTime })
+            .ToListAsync(ct);
+
+        var activeFacilities = facilities.Where(f => f.IsActive).ToList();
+        var unavailable = activeFacilities.Count(f => f.Status != FacilityStatus.Available);
+
+        var bookedHours = (await _db.Bookings
+                .AsNoTracking()
+                .Where(b => b.StartUtc >= utilStart && b.StartUtc <= now &&
+                            (b.Status == BookingStatus.Confirmed || b.Status == BookingStatus.Completed))
+                .Select(b => new { b.StartUtc, b.EndUtc })
+                .ToListAsync(ct))
+            .Sum(b => (b.EndUtc - b.StartUtc).TotalHours);
+
+        var openHoursPerDay = activeFacilities.Sum(f =>
+        {
+            var span = (f.CloseTime - f.OpenTime).TotalHours;
+            return span > 0 ? span : 0;
+        });
+        var availableHours = openHoursPerDay * utilisationDays;
+        var utilisation = availableHours <= 0
+            ? 0m
+            : Math.Min(100m, Math.Round((decimal)(100d * bookedHours / availableHours), 1));
+
+        var inventoryByCondition = await _db.InventoryItems
+            .AsNoTracking()
+            .GroupBy(i => i.Condition)
+            .Select(g => new { Condition = g.Key, Items = g.Count(), Units = g.Sum(i => i.Quantity) })
+            .ToListAsync(ct);
+        var inventoryItems = inventoryByCondition.Sum(x => x.Items);
+        var unitsInStock = inventoryByCondition
+            .Where(x => x.Condition != InventoryCondition.Retired)
+            .Sum(x => x.Units);
+        var damaged = inventoryByCondition
+            .Where(x => x.Condition == InventoryCondition.Damaged)
+            .Sum(x => x.Units);
+
+        var rentalCounts = await _db.EquipmentRentals
+            .AsNoTracking()
+            .Where(r => r.Status == EquipmentRentalStatus.Active ||
+                        r.Status == EquipmentRentalStatus.Rented ||
+                        r.Status == EquipmentRentalStatus.NotReturned)
+            .GroupBy(r => r.Status)
+            .Select(g => new { Status = g.Key, Units = g.Sum(r => r.Quantity) })
+            .ToListAsync(ct);
+        int Units(EquipmentRentalStatus s) => rentalCounts.Where(x => x.Status == s).Sum(x => x.Units);
+        var rentedOut = Units(EquipmentRentalStatus.Rented) + Units(EquipmentRentalStatus.NotReturned);
+        var reserved = Units(EquipmentRentalStatus.Active);
+        var notReturned = Units(EquipmentRentalStatus.NotReturned);
+
+        var narrative =
+            $"{activeFacilities.Count} active facilities ({unavailable} in maintenance or closed). " +
+            $"Utilisation was {utilisation:0.#}% of open hours over the last {utilisationDays} days. " +
+            $"{rentedOut} equipment units are currently rented out" +
+            (notReturned > 0 ? $", {notReturned} past due." : ".");
+
+        return new ModuleSummaryCard
+        {
+            ModuleNumber = 2,
+            ModuleName = "Facility & Inventory Registry",
+            Title = "Facility & inventory summary",
+            Narrative = narrative,
+            Metrics =
+            [
+                new() { Label = "Active facilities", Value = activeFacilities.Count.ToString("N0"), Hint = $"{facilities.Count} registered" },
+                new() { Label = "Utilisation", Value = $"{utilisation:0.#}%", Hint = $"Booked vs open hours, last {utilisationDays} days" },
+                new() { Label = "Unavailable", Value = unavailable.ToString("N0"), Hint = "Maintenance or closed", Tone = unavailable > 0 ? "warn" : "" },
+                new() { Label = "Inventory units", Value = unitsInStock.ToString("N0"), Hint = $"{inventoryItems} items, excl. retired" },
+                new() { Label = "Rentals out", Value = rentedOut.ToString("N0"), Hint = $"{reserved} reserved, awaiting pickup" },
+                new() { Label = "Not returned", Value = notReturned.ToString("N0"), Hint = "Past due time", Tone = notReturned > 0 ? "warn" : "" }
+            ],
+            BreakdownTitle = "Inventory units by condition",
+            Breakdown = Enum.GetValues<InventoryCondition>()
+                .Select(c => new NamedCountStat
+                {
+                    Label = c.ToString(),
+                    Count = inventoryByCondition.Where(x => x.Condition == c).Sum(x => x.Units)
+                })
+                .ToList()
+        };
+    }
+
+    private async Task<ModuleSummaryCard> BuildMembershipSummaryAsync(DateTime today, CancellationToken ct)
+    {
+        var soonEnd = today.AddDays(30);
+
+        var subs = await _db.Subscriptions
+            .AsNoTracking()
+            .Select(s => new { s.Status, s.EndDate, s.AutoRenew, s.MembershipPlanId })
+            .ToListAsync(ct);
+
+        var active = subs.Where(s => s.Status == MembershipStatus.Active && s.EndDate.Date >= today).ToList();
+        var expired = subs.Count(s =>
+            s.Status == MembershipStatus.Expired ||
+            (s.Status == MembershipStatus.Active && s.EndDate.Date < today));
+        var suspended = subs.Count(s => s.Status == MembershipStatus.Suspended);
+        var expiringSoon = active.Count(s => s.EndDate.Date <= soonEnd);
+        var autoRenew = active.Count(s => s.AutoRenew);
+
+        var plans = await _db.MembershipPlans
+            .AsNoTracking()
+            .Select(p => new { p.Id, p.Name, p.IsActive })
+            .ToListAsync(ct);
+        var perPlan = plans
+            .Select(p => new NamedCountStat
+            {
+                Label = p.IsActive ? p.Name : p.Name + " (inactive)",
+                Count = active.Count(s => s.MembershipPlanId == p.Id)
+            })
+            .Where(x => x.Count > 0 || !x.Label.EndsWith("(inactive)"))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Label)
+            .ToList();
+
+        var topPlan = perPlan.FirstOrDefault(x => x.Count > 0);
+        var narrative = subs.Count == 0
+            ? "No subscriptions have been recorded yet."
+            : $"{active.Count} active subscriptions across {plans.Count(p => p.IsActive)} plans" +
+              (topPlan is null ? "." : $", most popular: {topPlan.Label} ({topPlan.Count}).") +
+              $" {expiringSoon} expire within 30 days and {expired} have already expired.";
+
+        return new ModuleSummaryCard
+        {
+            ModuleNumber = 3,
+            ModuleName = "Membership & Subscription",
+            Title = "Membership summary",
+            Narrative = narrative,
+            Metrics =
+            [
+                new() { Label = "Active subscriptions", Value = active.Count.ToString("N0"), Tone = "good" },
+                new() { Label = "Expired", Value = expired.ToString("N0") },
+                new() { Label = "Expiring soon", Value = expiringSoon.ToString("N0"), Hint = "Within the next 30 days", Tone = expiringSoon > 0 ? "warn" : "" },
+                new() { Label = "Suspended", Value = suspended.ToString("N0") },
+                new() { Label = "Auto-renew on", Value = autoRenew.ToString("N0"), Hint = "Of active subscriptions" },
+                new() { Label = "Plans offered", Value = plans.Count(p => p.IsActive).ToString("N0"), Hint = "Active plans" }
+            ],
+            BreakdownTitle = "Active members per plan",
+            Breakdown = perPlan
+        };
+    }
+
+    private async Task<ModuleSummaryCard> BuildCheckInSummaryAsync(
+        DateTime now, DateTime today, DateTime weekStart, DateTime monthStart, CancellationToken ct)
+    {
+        var tomorrow = today.AddDays(1);
+
+        var total = await _db.MemberCheckIns.CountAsync(ct);
+        var todayCount = await _db.MemberCheckIns.CountAsync(c => c.CheckedInAt >= today && c.CheckedInAt < tomorrow, ct);
+        var weekCount = await _db.MemberCheckIns.CountAsync(c => c.CheckedInAt >= weekStart && c.CheckedInAt < tomorrow, ct);
+        var monthCount = await _db.MemberCheckIns.CountAsync(c => c.CheckedInAt >= monthStart && c.CheckedInAt < tomorrow, ct);
+        var onSite = await _db.MemberCheckIns.CountAsync(c =>
+            c.CheckedOutAt == null &&
+            (c.Status == ClearanceStatus.CheckedIn || c.Status == ClearanceStatus.UsingFacility), ct);
+        var denied = await _db.MemberCheckIns.CountAsync(c => c.Status == ClearanceStatus.Denied, ct);
+
+        var checkedInBookingIds = _db.MemberCheckIns
+            .Where(c => c.BookingId != null && c.CheckedInAt >= today && c.CheckedInAt < tomorrow)
+            .Select(c => c.BookingId!);
+        var awaitingCheckIn = await _db.Bookings.CountAsync(b =>
+            b.StartUtc >= today && b.StartUtc < tomorrow &&
+            b.Status == BookingStatus.Confirmed &&
+            !checkedInBookingIds.Contains(b.Id), ct);
+        var pickupsPending = await _db.EquipmentRentals.CountAsync(
+            r => r.Status == EquipmentRentalStatus.Active, ct);
+        var guestsMonth = await _db.Guests.CountAsync(g => g.CreatedAt >= monthStart, ct);
+
+        var approvalsPending = awaitingCheckIn + pickupsPending;
+        var narrative = total == 0
+            ? "No member check-ins have been recorded yet."
+            : $"{total} check-ins recorded: {todayCount} today and {weekCount} this week. " +
+              $"{onSite} members are on site now. " +
+              $"{approvalsPending} items need staff action ({awaitingCheckIn} bookings to check in today, {pickupsPending} equipment pickups).";
+
+        return new ModuleSummaryCard
+        {
+            ModuleNumber = 4,
+            ModuleName = "Visitor Access & Check-in",
+            Title = "Check-in summary",
+            Narrative = narrative,
+            Metrics =
+            [
+                new() { Label = "Total check-ins", Value = total.ToString("N0") },
+                new() { Label = "Today", Value = todayCount.ToString("N0"), Hint = $"{today:dd MMM} UTC" },
+                new() { Label = "This week", Value = weekCount.ToString("N0"), Hint = $"Since Mon {weekStart:dd MMM}" },
+                new() { Label = "Approvals pending", Value = approvalsPending.ToString("N0"), Hint = "Check-ins due today + equipment pickups", Tone = approvalsPending > 0 ? "warn" : "" },
+                new() { Label = "On site now", Value = onSite.ToString("N0"), Hint = "Not yet checked out" },
+                new() { Label = "Guests registered", Value = guestsMonth.ToString("N0"), Hint = "This month" }
+            ],
+            BreakdownTitle = "Check-ins and staff actions",
+            Breakdown =
+            [
+                new() { Label = "This month", Count = monthCount },
+                new() { Label = "Bookings awaiting check-in today", Count = awaitingCheckIn },
+                new() { Label = "Equipment pickups pending", Count = pickupsPending },
+                new() { Label = "Entry denied (all time)", Count = denied }
+            ]
+        };
+    }
+
+    private async Task<ModuleSummaryCard> BuildPaymentSummaryAsync(
+        DateTime now, DateTime monthStart, DateTime lastMonthStart, DateTime nextMonthStart, CancellationToken ct)
+    {
+        var completed = _db.PaymentTransactions
+            .AsNoTracking()
+            .Where(p => p.Status == PaymentStatus.Completed);
+
+        var totalRevenue = await completed.SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+        var revenueMonth = await completed
+            .Where(p => p.CompletedAt != null && p.CompletedAt >= monthStart && p.CompletedAt < nextMonthStart)
+            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+        var revenueLastMonth = await completed
+            .Where(p => p.CompletedAt != null && p.CompletedAt >= lastMonthStart && p.CompletedAt < monthStart)
+            .SumAsync(p => (decimal?)p.Amount, ct) ?? 0m;
+
+        var outstanding = await _db.Invoices
+            .AsNoTracking()
+            .Where(i => i.Status == InvoiceStatus.Unpaid || i.Status == InvoiceStatus.Overdue)
+            .Select(i => new { i.Status, i.Amount, i.DueAt })
+            .ToListAsync(ct);
+        var overdue = outstanding.Where(i =>
+            i.Status == InvoiceStatus.Overdue || (i.DueAt != null && i.DueAt < now)).ToList();
+
+        var refunds = await _db.RefundRequests
+            .AsNoTracking()
+            .Select(r => new { r.Status, r.Amount })
+            .ToListAsync(ct);
+        var refundPending = refunds.Count(r => r.Status == RefundStatus.Pending);
+        var refundedAmount = refunds
+            .Where(r => r.Status == RefundStatus.Approved || r.Status == RefundStatus.Completed)
+            .Sum(r => r.Amount);
+        var refundedCount = refunds.Count(r => r.Status == RefundStatus.Approved || r.Status == RefundStatus.Completed);
+
+        var invoicesByStatus = await _db.Invoices
+            .AsNoTracking()
+            .GroupBy(i => i.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var narrative =
+            $"MYR {totalRevenue:N2} collected in total, MYR {revenueMonth:N2} this month " +
+            $"({TrendPhrase(revenueMonth, revenueLastMonth)} vs last month). " +
+            $"{outstanding.Count} invoices outstanding (MYR {outstanding.Sum(i => i.Amount):N2}), {overdue.Count} overdue. " +
+            $"{refundedCount} refunds issued (MYR {refundedAmount:N2}), {refundPending} pending.";
+
+        return new ModuleSummaryCard
+        {
+            ModuleNumber = 5,
+            ModuleName = "Payment & Billing",
+            Title = "Payment & billing summary",
+            Narrative = narrative,
+            Metrics =
+            [
+                new() { Label = "Total revenue", Value = $"MYR {totalRevenue:N2}", Hint = "Completed payments", Tone = "good" },
+                new() { Label = "This month", Value = $"MYR {revenueMonth:N2}", Hint = $"Last month MYR {revenueLastMonth:N2}" },
+                new() { Label = "Outstanding invoices", Value = outstanding.Count.ToString("N0"), Hint = $"MYR {outstanding.Sum(i => i.Amount):N2} unpaid", Tone = outstanding.Count > 0 ? "warn" : "" },
+                new() { Label = "Overdue invoices", Value = overdue.Count.ToString("N0"), Hint = $"MYR {overdue.Sum(i => i.Amount):N2} past due", Tone = overdue.Count > 0 ? "warn" : "" },
+                new() { Label = "Refunds issued", Value = $"MYR {refundedAmount:N2}", Hint = $"{refundedCount} approved / completed" },
+                new() { Label = "Refunds pending", Value = refundPending.ToString("N0"), Hint = "Awaiting review", Tone = refundPending > 0 ? "warn" : "" }
+            ],
+            BreakdownTitle = "Invoices by status",
+            Breakdown = Enum.GetValues<InvoiceStatus>()
+                .Select(s => new NamedCountStat
+                {
+                    Label = s switch
+                    {
+                        InvoiceStatus.PartiallyRefunded => "Partially refunded",
+                        _ => s.ToString()
+                    },
+                    Count = invoicesByStatus.Where(x => x.Status == s).Sum(x => x.Count)
+                })
+                .ToList()
+        };
+    }
+
+    private static string TrendHint(decimal current, decimal previous)
+    {
+        if (previous == 0)
+        {
+            return current == 0 ? "No change" : "No prior-month data";
+        }
+
+        var pct = Math.Round(100m * (current - previous) / previous, 1);
+        return pct switch
+        {
+            > 0 => $"Current month is up {pct:0.#}%",
+            < 0 => $"Current month is down {Math.Abs(pct):0.#}%",
+            _ => "No change"
+        };
+    }
+
+    private static string TrendPhrase(decimal current, decimal previous)
+    {
+        if (previous == 0)
+        {
+            return current == 0 ? "no change" : "no prior-month figure";
+        }
+
+        var pct = Math.Round(100m * (current - previous) / previous, 1);
+        return pct switch
+        {
+            > 0 => $"up {pct:0.#}%",
+            < 0 => $"down {Math.Abs(pct):0.#}%",
+            _ => "unchanged"
+        };
+    }
+
+    private static string DescribeTrend(int current, int previous, string noun) =>
+        previous == 0
+            ? $"{current} {noun} this month, none last month."
+            : $"{current} {noun} this month vs {previous} last month ({TrendPhrase(current, previous)}).";
+
     private async Task<List<SelectListItem>> BuildStaffOptionsAsync(string? selectedStaffId, CancellationToken ct)
     {
         var staff = await _userManager.GetUsersInRoleAsync(AppRoles.Staff);
