@@ -1,0 +1,48 @@
+@model ModuleSummaryCard
+
+<section class="panel module-summary" aria-labelledby="summary-module-@Model.ModuleNumber">
+    <div class="module-report__eyebrow">Module @Model.ModuleNumber · @Model.ModuleName</div>
+    <h3 class="h5 mb-2" id="summary-module-@Model.ModuleNumber">@Model.Title</h3>
+    @if (!string.IsNullOrWhiteSpace(Model.Narrative))
+    {
+        <p class="muted small module-summary__text">@Model.Narrative</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.EmptyInRangeMessage))
+    {
+        <div class="module-summary__empty" role="status">@Model.EmptyInRangeMessage</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.ScopeNote))
+    {
+        <p class="module-summary__scope">@Model.ScopeNote</p>
+    }
+
+    <div class="module-summary__metrics">
+        @foreach (var m in Model.Metrics)
+        {
+            <div class="module-summary__metric @(string.IsNullOrEmpty(m.Tone) ? "" : "is-" + m.Tone)">
+                <span class="module-summary__label">@m.Label@if (m.IsSnapshot){<span class="module-summary__now" title="Current state, not affected by the date range">Now</span>}</span>
+                <strong>@m.Value</strong>
+                @if (!string.IsNullOrWhiteSpace(m.Hint))
+                {
+                    <span class="module-summary__hint">@m.Hint</span>
+                }
+            </div>
+        }
+    </div>
+
+    @if (Model.Breakdown.Count > 0)
+    {
+        <div class="module-summary__breakdown">
+            <div class="module-summary__breakdown-title">@Model.BreakdownTitle</div>
+            <dl class="module-summary__list">
+                @foreach (var row in Model.Breakdown)
+                {
+                    <div>
+                        <dt>@row.Label</dt>
+                        <dd>@row.Count.ToString("N0")</dd>
+                    </div>
+                }
+            </dl>
+        </div>
+    }
+</section>

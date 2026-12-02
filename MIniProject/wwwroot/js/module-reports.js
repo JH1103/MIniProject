@@ -34,20 +34,24 @@
         const colors = themeColors();
         Chart.defaults.color = colors.fg;
         charts.forEach((chart) => {
-            chart.options.plugins = chart.options.plugins || {};
-            if (chart.options.plugins.legend) {
-                chart.options.plugins.legend.labels = Object.assign({}, chart.options.plugins.legend.labels, { color: colors.fg });
+            // Mutate the raw config: chart.options is a resolver proxy and must not be copied or reassigned.
+            const options = chart.config.options;
+            const legend = options.plugins && options.plugins.legend;
+            if (legend) {
+                legend.labels = legend.labels || {};
+                legend.labels.color = colors.fg;
             }
             if (chart.config.type === 'pie' && chart.data && chart.data.datasets) {
                 chart.data.datasets.forEach((dataset) => { dataset.borderColor = colors.border; });
             }
-            const scales = chart.options.scales || {};
+            const scales = options.scales || {};
             Object.keys(scales).forEach((key) => {
                 const scale = scales[key];
                 if (!scale) return;
-                scale.ticks = Object.assign({}, scale.ticks, { color: colors.fg });
+                scale.ticks = scale.ticks || {};
+                scale.ticks.color = colors.fg;
                 if (scale.grid && scale.grid.display !== false) {
-                    scale.grid = Object.assign({}, scale.grid, { color: colors.grid });
+                    scale.grid.color = colors.grid;
                 }
             });
             chart.update('none');
@@ -147,4 +151,17 @@
 
     applyChartTheme();
     window.addEventListener('kp-themechange', applyChartTheme);
+
+    const redrawCharts = () => {
+        charts.forEach((chart) => {
+            chart.resize();
+            chart.update('none');
+        });
+    };
+    window.addEventListener('beforeprint', redrawCharts);
+    window.addEventListener('afterprint', redrawCharts);
+    if (window.matchMedia) {
+        const printQuery = window.matchMedia('print');
+        if (printQuery.addEventListener) printQuery.addEventListener('change', redrawCharts);
+    }
 })();

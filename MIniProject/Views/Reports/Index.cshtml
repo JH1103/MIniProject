@@ -27,20 +27,22 @@
 
         <partial name="_ReportFilterBar" model="filter" />
 
-        @if (filter.ShowSummaries)
-        {
-            <partial name="_ModuleSummaries" model="Model" />
-        }
-
         @if (filter.ShowCharts)
         {
-            <div class="module-summary__divider @(filter.ShowSummaries ? "" : "module-summary__divider--first")">
-                <h2 class="h5 mb-0">Module charts</h2>
-                <span class="muted small">One chart per module</span>
-            </div>
-
-            @await Html.PartialAsync("_ModuleReports", dashboard, new ViewDataDictionary(ViewData) { { "ReportModules", filter.SelectedModules } })
+            <partial name="_ModuleReportData" model="dashboard" />
         }
+
+        @if (!filter.ShowSummaries)
+        {
+            <div class="module-summary__head">
+                <div>
+                    <h2 class="h4 mb-1">Module charts</h2>
+                    <p class="muted small mb-0">One chart per module, @windowLabel.</p>
+                </div>
+            </div>
+        }
+
+        <partial name="_ModuleSummaries" model="Model" />
     </div>
 </section>
 
