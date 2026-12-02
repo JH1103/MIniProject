@@ -1,149 +1,29 @@
-@model DashboardStats
+@model AdminHomeDashboardViewModel
 @{
     ViewData["Title"] = "Reports & analytics";
-    var bookings = ViewBag.RecentBookings as List<Booking> ?? new();
-    var payments = ViewBag.Payments as List<PaymentTransaction> ?? new();
-    var maxUsage = Math.Max(1m, Model.FacilityUsage.DefaultIfEmpty().Max(x => x?.Revenue ?? 0m));
-    var maxPeak = Math.Max(1, Model.PeakHours.DefaultIfEmpty().Max(x => x?.Count ?? 0));
+    var windowLabel = $"{Model.WindowStartUtc:dd MMM yyyy} – {Model.WindowEndUtc:dd MMM yyyy} UTC · last {Model.WindowDays} days";
 }
 
 <section class="section">
     <div class="container">
         <div class="reports-hero mb-4">
             <div>
-                <div class="admin-hero__eyebrow">Module 6 · Reporting &amp; analytics management</div>
-                <span class="badge-soft">Real-time performance</span>
-                <h2 class="mt-2 mb-1">Operational dashboard &amp; financial analytics</h2>
-                <p class="muted mb-0">Booking statistics, facility demand and revenue for management decisions.</p>
+                <div class="admin-hero__eyebrow">Reports &amp; analytics · One report per module</div>
+                <span class="badge-soft">Administrator</span>
+                <h2 class="mt-2 mb-1">Module reports</h2>
+                <p class="muted mb-0">Modules 1–5 each have a single report — @windowLabel.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
-                <a class="btn btn-ghost" asp-action="StaffActivity">Staff activity audit</a>
                 <a class="btn btn-primary" asp-action="ExportPdf">Export PDF</a>
-                <a class="btn btn-ghost" asp-action="ExportBookings">Export CSV</a>
+                <a class="btn btn-ghost" asp-action="ExportBookings">Export bookings CSV</a>
             </div>
         </div>
 
-        <div class="panel mb-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-                <div>
-                    <h3 class="h5 mb-1">Staff / admin activity audit</h3>
-                    <p class="muted mb-0">
-                        Filter which staff or admin helped members check in, and who marked equipment taken / picked up.
-                    </p>
-                </div>
-                <a class="btn btn-primary" asp-action="StaffActivity">Open report</a>
-            </div>
-        </div>
-
-        <div class="stat-row mb-4">
-            <div class="stat">
-                <span class="muted">Revenue this month</span>
-                <strong>MYR @Model.RevenueThisMonth.ToString("N2")</strong>
-                <div class="small muted">Completed payments in @DateTime.UtcNow.ToString("MMM yyyy")</div>
-            </div>
-            <div class="stat">
-                <span class="muted">Total bookings</span>
-                <strong>@Model.TotalBookings</strong>
-                <div class="small muted">@Model.BookingsToday today · @Model.PendingApprovals pending</div>
-            </div>
-            <div class="stat">
-                <span class="muted">Active members</span>
-                <strong>@Model.ActiveMembers</strong>
-                <div class="small muted">@Model.RegisteredMembers registered accounts</div>
-            </div>
-            <div class="stat">
-                <span class="muted">Cancellation ratio</span>
-                <strong>@Model.CancellationRatio.ToString("N1")%</strong>
-                <div class="small muted">Refund policy enforced in admin settings</div>
-            </div>
-        </div>
-
-        <div class="row g-4">
-            <div class="col-lg-6">
-                <div class="panel">
-                    <h3 class="h5">Peak facility utilisation hours</h3>
-                    <div class="chart-bars">
-                        @foreach (var item in Model.PeakHours)
-                        {
-                            var width = (int)Math.Round(100.0 * item.Count / maxPeak);
-                            <div class="chart-bar">
-                                <span>@item.Hour.ToString("00")h</span>
-                                <div class="chart-bar__track"><div class="chart-bar__fill" style="width:@width%"></div></div>
-                                <strong>@item.Count</strong>
-                            </div>
-                        }
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-6">
-                <div class="panel">
-                    <h3 class="h5">Facility demand &amp; revenue ranking</h3>
-                    <div class="chart-bars">
-                        @foreach (var item in Model.FacilityUsage)
-                        {
-                            var width = (int)Math.Round(100.0 * (double)(item.Revenue / maxUsage));
-                            <div class="chart-bar chart-bar--wide">
-                                <span>@item.FacilityName</span>
-                                <div class="chart-bar__track"><div class="chart-bar__fill" style="width:@width%"></div></div>
-                                <strong>MYR @item.Revenue.ToString("N2") <span class="muted small">(@item.BookingCount)</span></strong>
-                            </div>
-                        }
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        @if (Model.MembershipTiers.Any())
-        {
-            <div class="panel mt-4">
-                <h3 class="h5">Membership tier breakdown</h3>
-                <div class="membership-tier-grid">
-                    @foreach (var tier in Model.MembershipTiers)
-                    {
-                        <div class="membership-tier-card">
-                            <div class="small text-uppercase muted">@tier.PlanName</div>
-                            <strong class="d-block" style="font-size:1.6rem">@tier.MemberCount</strong>
-                            <div class="small muted">@tier.AdvanceBookingDays-day advance · @tier.DiscountPercent.ToString("N0")% discount</div>
-                        </div>
-                    }
-                </div>
-            </div>
-        }
-
-        <div class="row g-4 mt-1">
-            <div class="col-lg-7">
-                <div class="panel">
-                    <h3 class="h5">Recent bookings</h3>
-                    <div class="table-responsive">
-                        <table class="table mb-0">
-                            <thead><tr><th>Facility</th><th>Member</th><th>When</th><th>Status</th></tr></thead>
-                            <tbody>
-                            @foreach (var booking in bookings)
-                            {
-                                <tr>
-                                    <td>@booking.Facility?.Name</td>
-                                    <td>@booking.Member?.FullName</td>
-                                    <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
-                                    <td>@booking.Status</td>
-                                </tr>
-                            }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-            <div class="col-lg-5">
-                <div class="panel">
-                    <h3 class="h5">Recent payments</h3>
-                    @foreach (var payment in payments)
-                    {
-                        <div class="d-flex justify-content-between py-2 border-bottom">
-                            <span>@payment.Reference</span>
-                            <span>MYR @payment.Amount.ToString("N2")</span>
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
+        <partial name="_ModuleReports" model="Model" />
     </div>
 </section>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+    <script src="~/js/module-reports.js" asp-append-version="true"></script>
+}

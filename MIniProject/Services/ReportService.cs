@@ -244,8 +244,9 @@ public class ReportService
     }
 
     /// <summary>
-    /// Aggregates booking, rental, facility, and member activity charts for the admin/staff home dashboard.
-    /// Uses the last <paramref name="windowDays"/> days (UTC) ending now.
+    /// Builds the per-module report data (one report for each of Modules 1-5) used by the
+    /// Admin dashboard and Reports page. Uses the last <paramref name="windowDays"/> days (UTC)
+    /// ending now, except the Module 3 snapshot (current) and Module 5 trend (last 6 months).
     /// </summary>
     public async Task<AdminHomeDashboardViewModel> GetAdminHomeDashboardAsync(
         int windowDays = 90,
@@ -254,31 +255,21 @@ public class ReportService
         windowDays = Math.Clamp(windowDays, 7, 365);
         var endUtc = DateTime.UtcNow;
         var startUtc = endUtc.Date.AddDays(-(windowDays - 1));
+        var today = endUtc.Date;
 
         var bookingsInWindow = await _db.Bookings
             .AsNoTracking()
             .Where(b => b.CreatedAt >= startUtc && b.CreatedAt <= endUtc)
-            .Select(b => new { b.CreatedAt, b.Status, b.FacilityId, FacilityName = b.Facility!.Name, b.MemberId, MemberName = b.Member!.FullName })
-            .ToListAsync(ct);
-
-        var rentalsInWindow = await _db.EquipmentRentals
-            .AsNoTracking()
-            .Where(r => r.CreatedAt >= startUtc && r.CreatedAt <= endUtc
-                        && r.Status != EquipmentRentalStatus.Cancelled
-                        && r.Status != EquipmentRentalStatus.Invalid)
-            .Select(r => new
-            {
-                EquipmentName = r.InventoryItem != null ? r.InventoryItem.Name : "(unknown)",
-                Quantity = r.Quantity
-            })
+            .Select(b => new { b.CreatedAt, b.Status, FacilityName = b.Facility!.Name })
             .ToListAsync(ct);
 
         var checkInsInWindow = await _db.MemberCheckIns
             .AsNoTracking()
             .Where(c => c.CheckedInAt >= startUtc && c.CheckedInAt <= endUtc)
-            .Select(c => new { c.MemberId, MemberName = c.Member!.FullName })
+            .Select(c => new { c.CheckedInByUserId, c.CheckedInByName })
             .ToListAsync(ct);
 
+        // Module 1: bookings over time.
         var bookingsByDayLookup = bookingsInWindow
             .GroupBy(b => b.CreatedAt.Date)
             .ToDictionary(g => g.Key, g => g.Count());
@@ -313,23 +304,7 @@ public class ReportService
                 .ToList();
         }
 
-        var bookingsByStatus = bookingsInWindow
-            .GroupBy(b => b.Status.ToString())
-            .OrderByDescending(g => g.Count())
-            .Select(g => new NamedCountStat { Label = g.Key, Count = g.Count() })
-            .ToList();
-
-        var rentalsByEquipment = rentalsInWindow
-            .GroupBy(r => r.EquipmentName)
-            .Select(g => new NamedCountStat
-            {
-                Label = g.Key,
-                Count = g.Sum(x => Math.Max(1, x.Quantity))
-            })
-            .OrderByDescending(x => x.Count)
-            .Take(10)
-            .ToList();
-
+        // Module 2: facility utilisation.
         var facilityUsage = bookingsInWindow
             .Where(b => b.Status != BookingStatus.Cancelled)
             .GroupBy(b => b.FacilityName)
@@ -338,34 +313,55 @@ public class ReportService
             .Take(10)
             .ToList();
 
-        var bookingCountsByMember = bookingsInWindow
-            .Where(b => b.Status != BookingStatus.Cancelled)
-            .GroupBy(b => new { b.MemberId, b.MemberName })
-            .ToDictionary(g => g.Key.MemberId, g => (Name: g.Key.MemberName, Count: g.Count()));
-
-        var checkInCountsByMember = checkInsInWindow
-            .GroupBy(c => new { c.MemberId, c.MemberName })
-            .ToDictionary(g => g.Key.MemberId, g => (Name: g.Key.MemberName, Count: g.Count()));
-
-        var memberIds = bookingCountsByMember.Keys.Union(checkInCountsByMember.Keys);
-        var topMembers = memberIds
-            .Select(id =>
+        // Module 3: active subscriptions per plan.
+        var membersByPlan = await _db.MembershipPlans
+            .AsNoTracking()
+            .Where(p => p.IsActive)
+            .Select(p => new NamedCountStat
             {
-                bookingCountsByMember.TryGetValue(id, out var bookings);
-                checkInCountsByMember.TryGetValue(id, out var checkIns);
-                return new TopMemberStat
-                {
-                    MemberName = !string.IsNullOrWhiteSpace(bookings.Name)
-                        ? bookings.Name
-                        : (!string.IsNullOrWhiteSpace(checkIns.Name) ? checkIns.Name : "(unknown)"),
-                    BookingCount = bookings.Count,
-                    CheckInCount = checkIns.Count
-                };
+                Label = p.Name,
+                Count = p.Subscriptions.Count(s => s.Status == MembershipStatus.Active && s.EndDate >= today)
             })
-            .OrderByDescending(m => m.TotalActivity)
-            .ThenByDescending(m => m.BookingCount)
-            .Take(8)
+            .ToListAsync(ct);
+        membersByPlan = membersByPlan.OrderByDescending(x => x.Count).ThenBy(x => x.Label).ToList();
+
+        // Module 4: check-ins handled per staff/admin.
+        var checkInsByStaff = checkInsInWindow
+            .GroupBy(c => string.IsNullOrWhiteSpace(c.CheckedInByName)
+                ? (string.IsNullOrWhiteSpace(c.CheckedInByUserId) ? "(not recorded)" : c.CheckedInByUserId!)
+                : c.CheckedInByName!.Trim())
+            .Select(g => new NamedCountStat { Label = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .Take(10)
             .ToList();
+
+        // Module 5: completed payment revenue per month (last 6 months).
+        var revenueStart = new DateTime(today.Year, today.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-5);
+        var payments = await _db.PaymentTransactions
+            .AsNoTracking()
+            .Where(p => p.Status == PaymentStatus.Completed &&
+                        p.CompletedAt != null &&
+                        p.CompletedAt.Value >= revenueStart)
+            .Select(p => new { CompletedAt = p.CompletedAt!.Value, p.Amount })
+            .ToListAsync(ct);
+
+        var revenueByMonth = new List<NamedAmountStat>();
+        for (var i = 0; i < 6; i++)
+        {
+            var monthStart = revenueStart.AddMonths(i);
+            var monthEnd = monthStart.AddMonths(1);
+            revenueByMonth.Add(new NamedAmountStat
+            {
+                Label = monthStart.ToString("MMM yyyy"),
+                Amount = payments
+                    .Where(p => p.CompletedAt >= monthStart && p.CompletedAt < monthEnd)
+                    .Sum(p => p.Amount)
+            });
+        }
+
+        var revenueInWindow = payments
+            .Where(p => p.CompletedAt >= startUtc && p.CompletedAt <= endUtc)
+            .Sum(p => p.Amount);
 
         var activeFacilities = await _db.Facilities.CountAsync(f => f.IsActive, ct);
 
@@ -375,14 +371,15 @@ public class ReportService
             WindowStartUtc = startUtc,
             WindowEndUtc = endUtc,
             BookingsInWindow = bookingsInWindow.Count,
-            RentalsInWindow = rentalsInWindow.Count,
             CheckInsInWindow = checkInsInWindow.Count,
             ActiveFacilities = activeFacilities,
+            ActiveSubscriptions = membersByPlan.Sum(x => x.Count),
+            RevenueInWindow = revenueInWindow,
             BookingsByDay = bookingsByDay,
-            BookingsByStatus = bookingsByStatus,
-            RentalsByEquipment = rentalsByEquipment,
             FacilityUsage = facilityUsage,
-            TopMembers = topMembers
+            MembersByPlan = membersByPlan,
+            CheckInsByStaff = checkInsByStaff,
+            RevenueByMonth = revenueByMonth
         };
     }
 

@@ -25,23 +25,12 @@ public class ReportsController : Controller
 
     public async Task<IActionResult> Index()
     {
-        var stats = await _reportService.GetDashboardStatsAsync();
-        ViewBag.RecentBookings = await _db.Bookings
-            .Include(b => b.Facility)
-            .Include(b => b.Member)
-            .OrderByDescending(b => b.CreatedAt)
-            .Take(20)
-            .ToListAsync();
-        ViewBag.Payments = await _db.PaymentTransactions
-            .Include(p => p.Invoice)
-            .OrderByDescending(p => p.CreatedAt)
-            .Take(20)
-            .ToListAsync();
-        return View(stats);
+        var model = await _reportService.GetAdminHomeDashboardAsync();
+        return View(model);
     }
 
     /// <summary>
-    /// Top-management report: which staff/admin helped members check in
+    /// Module 4 (Visitor Access &amp; Check-in) detailed audit: which staff/admin helped members check in
     /// and which staff/admin marked equipment taken / picked up.
     /// </summary>
     [HttpGet]
