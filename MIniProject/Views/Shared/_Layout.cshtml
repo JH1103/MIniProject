@@ -9,6 +9,11 @@
         else if (User.IsInRole(AppRoles.Staff)) { roleLabel = "Staff"; }
         else if (User.IsInRole(AppRoles.Member)) { roleLabel = "Member"; }
     }
+    var routeController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var routeAction = ViewContext.RouteData.Values["action"]?.ToString();
+    var onReports = string.Equals(routeController, "Reports", StringComparison.OrdinalIgnoreCase);
+    var activityAuditActive = onReports && string.Equals(routeAction, "StaffActivity", StringComparison.OrdinalIgnoreCase);
+    var reportsIndexActive = onReports && string.Equals(routeAction, "Index", StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
 <html lang="en" data-theme="light" data-bs-theme="light">
@@ -97,7 +102,8 @@
                             @if (User.IsInRole(AppRoles.Administrator))
                             {
                                 <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Index">Admin governance</a></li>
-                                <li class="nav-item"><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a></li>
+                                <li class="nav-item"><a class="nav-link@(reportsIndexActive ? " active" : "")" aria-current="@(reportsIndexActive ? "page" : null)" asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a></li>
+                                <li class="nav-item"><a class="nav-link@(activityAuditActive ? " active" : "")" aria-current="@(activityAuditActive ? "page" : null)" asp-controller="Reports" asp-action="StaffActivity">Activity audit</a></li>
                             }
                         }
                     </ul>
@@ -189,7 +195,8 @@
                     @if (User.IsInRole(AppRoles.Administrator))
                     {
                         <li class="nav-item"><a class="nav-link" asp-controller="Admin" asp-action="Index">Admin governance</a></li>
-                        <li class="nav-item"><a class="nav-link" asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a></li>
+                        <li class="nav-item"><a class="nav-link@(reportsIndexActive ? " active" : "")" aria-current="@(reportsIndexActive ? "page" : null)" asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a></li>
+                        <li class="nav-item"><a class="nav-link@(activityAuditActive ? " active" : "")" aria-current="@(activityAuditActive ? "page" : null)" asp-controller="Reports" asp-action="StaffActivity">Activity audit</a></li>
                     }
                 }
             </ul>

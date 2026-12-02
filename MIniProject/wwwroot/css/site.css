@@ -282,7 +282,8 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   font-weight: 600;
   font-size: 0.95rem;
 }
-.nav-link:hover { color: var(--text-accent) !important; }
+.nav-link:hover,
+.nav-link.active { color: var(--text-accent) !important; }
 .nav-user {
   font-size: 0.9rem;
   color: var(--nav-user);
@@ -482,6 +483,7 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
     color: var(--nav-link) !important;
   }
   .site-drawer--mobile .site-nav__links .nav-link:hover,
+  .site-drawer--mobile .site-nav__links .nav-link.active,
   .site-drawer--mobile .site-nav__links .nav-link:focus-visible {
     background: rgba(47, 122, 109, 0.12);
     border-color: rgba(47, 122, 109, 0.28);
