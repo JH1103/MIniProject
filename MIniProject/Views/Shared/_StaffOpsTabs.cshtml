@@ -1,0 +1,35 @@
+@{
+    var initialOp = (ViewData["StaffOpsInitial"] as string)?.Trim().ToLowerInvariant();
+    if (string.IsNullOrWhiteSpace(initialOp))
+    {
+        initialOp = "clearance";
+    }
+    var pendingCount = ViewData["StaffOpsPendingCount"] as int? ?? 0;
+    var includeFacilities = ViewData["StaffOpsIncludeFacilities"] as bool? ?? false;
+}
+
+<div class="staff-ops-strip" id="staff-ops-switcher" data-initial-op="@initialOp">
+    <span class="staff-ops-strip__label" id="staffOpsLabel">Staff operation</span>
+    <div class="staff-ops-tabs" role="tablist" aria-labelledby="staffOpsLabel" aria-orientation="horizontal">
+        <button type="button" role="tab" class="staff-ops-tab" id="staff-ops-tab-clearance"
+                data-staff-op-tab="clearance" aria-controls="op-clearance" aria-selected="false" tabindex="-1">
+            <span class="staff-ops-tab__text">Member QR clearance desk</span>
+        </button>
+        <button type="button" role="tab" class="staff-ops-tab" id="staff-ops-tab-approvals"
+                data-staff-op-tab="approvals" aria-controls="op-approvals" aria-selected="false" tabindex="-1">
+            <span class="staff-ops-tab__text">Pending facility approvals</span>
+            <span class="staff-ops-tab__badge" aria-label="@pendingCount pending">@pendingCount</span>
+        </button>
+        <button type="button" role="tab" class="staff-ops-tab" id="staff-ops-tab-timeline"
+                data-staff-op-tab="timeline" aria-controls="op-timeline" aria-selected="false" tabindex="-1">
+            <span class="staff-ops-tab__text">Today's clubhouse timeline</span>
+        </button>
+        @if (includeFacilities)
+        {
+            <button type="button" role="tab" class="staff-ops-tab" id="staff-ops-tab-facilities"
+                    data-staff-op-tab="facilities" aria-controls="op-facilities" aria-selected="false" tabindex="-1">
+                <span class="staff-ops-tab__text">Facility status</span>
+            </button>
+        }
+    </div>
+</div>
