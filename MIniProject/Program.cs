@@ -52,6 +52,7 @@ builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<BookingNotificationService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<FacilityOperationsService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<ReportPdfService>();
 builder.Services.AddScoped<PrefixedIdGenerator>();
