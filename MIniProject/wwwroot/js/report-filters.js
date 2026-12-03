@@ -193,7 +193,6 @@
     if (resetLink) resetLink.addEventListener('click', cancelAuto);
 
     // Export buttons: export what the form currently says, including changes not yet applied.
-    const csvButton = document.getElementById('export-csv');
     const pdfButton = document.getElementById('export-pdf');
     const pdfForm = document.getElementById('export-pdf-form');
     const pendingKey = 'kp-report-pdf-pending';
@@ -245,17 +244,6 @@
         }
         pdfForm.submit();
     };
-
-    if (csvButton) {
-        csvButton.addEventListener('click', (event) => {
-            event.preventDefault();
-            const message = validate();
-            showError(message);
-            if (message) return;
-            const query = currentParams().toString();
-            window.location.href = csvButton.getAttribute('data-base-href') + (query ? '?' + query : '');
-        });
-    }
 
     if (pdfButton && pdfForm) {
         pdfButton.addEventListener('click', (event) => {
