@@ -1,0 +1,103 @@
+@{
+    ViewData["Title"] = "Facility inventory";
+    var facilities = ViewBag.Facilities as List<Facility> ?? new();
+    var equipmentOptions = ViewBag.EquipmentOptions as List<string> ?? new();
+}
+
+<section class="section">
+    <div class="container" style="max-width:960px">
+        <div class="section-head">
+            <h2>Facility inventory</h2>
+            <p class="muted mb-0">Add inventory items and update their condition. Editing quantities or names, deleting inventory and managing facilities are restricted to administrators.</p>
+        </div>
+
+        <div class="panel panel--tint mb-3">
+            <a asp-controller="Home" asp-action="Index" asp-fragment="op-facilities">&larr; Back to facility status</a>
+        </div>
+
+        @if (!facilities.Any())
+        {
+            <div class="panel"><p class="muted mb-0">No active facilities.</p></div>
+        }
+
+        @foreach (var facility in facilities)
+        {
+            <div class="panel mb-3">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                    <h3 class="h5 mb-0">@facility.Name</h3>
+                    <span class="badge-soft">@facility.Category</span>
+                    <span class="@(facility.Status == FacilityStatus.Available ? "badge-soft" : "badge-warn")">@facility.Status</span>
+                </div>
+
+                @if (!equipmentOptions.Any())
+                {
+                    <p class="muted small">No equipment in the club catalog yet. Ask an administrator to add catalog equipment before inventory can be linked.</p>
+                }
+                else
+                {
+                    <form asp-controller="Staff" asp-action="AddInventory" method="post" class="row g-2 mb-3">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="facilityId" value="@facility.Id" />
+                        <div class="col-md-4">
+                            <select class="form-select" name="name" required aria-label="Equipment">
+                                <option value="">Select equipment</option>
+                                @foreach (var option in equipmentOptions)
+                                {
+                                    <option value="@option">@option</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-2"><input class="form-control" name="quantity" type="number" value="1" min="0" aria-label="Quantity" /></div>
+                        <div class="col-md-3">
+                            <select class="form-select" name="condition" asp-items="Html.GetEnumSelectList<InventoryCondition>()" aria-label="Condition"></select>
+                        </div>
+                        <div class="col-md-3"><button class="btn btn-ghost w-100" type="submit">Add inventory</button></div>
+                    </form>
+                }
+
+                @if (!facility.InventoryItems.Any())
+                {
+                    <p class="muted mb-0">No inventory items yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table mb-0 align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Item</th>
+                                    <th>Qty</th>
+                                    <th>Notes</th>
+                                    <th>Condition</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            @foreach (var item in facility.InventoryItems.OrderBy(i => i.Name))
+                            {
+                                <tr>
+                                    <td>@item.Name</td>
+                                    <td>@item.Quantity</td>
+                                    <td class="small muted">@item.Notes</td>
+                                    <td>
+                                        <form asp-controller="Staff" asp-action="SetInventoryCondition" method="post" class="d-flex gap-2">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@item.Id" />
+                                            <select class="form-select form-select-sm" name="condition" aria-label="Condition for @item.Name">
+                                                @foreach (InventoryCondition c in Enum.GetValues(typeof(InventoryCondition)))
+                                                {
+                                                    <option value="@((int)c)" selected="@(c == item.Condition)">@c</option>
+                                                }
+                                            </select>
+                                            <button class="btn btn-sm btn-ghost" type="submit">Update</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>

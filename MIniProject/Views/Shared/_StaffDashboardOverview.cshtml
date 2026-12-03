@@ -85,14 +85,30 @@
     <div class="staff-ops-panel" data-staff-op="facilities" id="op-facilities" hidden>
         <div class="panel">
             <h3 class="h5">Facility status</h3>
+            <p class="muted small">Update a facility's status below. Editing facility details, rates and deleting facilities is restricted to administrators.</p>
             @foreach (var facility in facilities)
             {
-                <div class="d-flex justify-content-between py-1">
-                    <span>@facility.Name</span>
-                    <span class="badge-soft">@facility.Status</span>
-                </div>
+                <form asp-controller="Staff" asp-action="SetFacilityStatus" method="post"
+                      class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 border-bottom">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@facility.Id" />
+                    <span>
+                        <strong>@facility.Name</strong>
+                        <span class="@(facility.Status == FacilityStatus.Available ? "badge-soft" : "badge-warn") ms-2">@facility.Status</span>
+                    </span>
+                    <span class="d-flex gap-2 align-items-center">
+                        <select class="form-select form-select-sm" name="status" aria-label="Status for @facility.Name">
+                            @foreach (FacilityStatus option in Enum.GetValues(typeof(FacilityStatus)))
+                            {
+                                <option value="@((int)option)" selected="@(option == facility.Status)">@option</option>
+                            }
+                        </select>
+                        <button class="btn btn-sm btn-ghost" type="submit">Update</button>
+                    </span>
+                </form>
             }
             <div class="d-flex flex-wrap gap-2 mt-3">
+                <a class="btn btn-ghost btn-sm" asp-controller="Staff" asp-action="Inventory">Manage inventory</a>
                 <a class="btn btn-ghost btn-sm" asp-controller="Staff" asp-action="Membership">View memberships</a>
             </div>
         </div>

@@ -78,6 +78,7 @@
                             @if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Staff))
                             {
                                 <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="Membership">Membership</a></li>
+                                <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="Inventory">Inventory</a></li>
                             }
                             else if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Member))
                             {
@@ -171,6 +172,7 @@
                     @if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Staff))
                     {
                         <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="Membership">Membership</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Staff" asp-action="Inventory">Inventory</a></li>
                     }
                     else if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Member))
                     {

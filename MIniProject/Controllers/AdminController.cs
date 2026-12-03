@@ -16,17 +16,20 @@ public class AdminController : Controller
     private readonly ReportService _reportService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly PrefixedIdGenerator _ids;
+    private readonly FacilityOperationsService _facilityOps;
 
     public AdminController(
         ApplicationDbContext db,
         ReportService reportService,
         UserManager<ApplicationUser> userManager,
-        PrefixedIdGenerator ids)
+        PrefixedIdGenerator ids,
+        FacilityOperationsService facilityOps)
     {
         _db = db;
         _reportService = reportService;
         _userManager = userManager;
         _ids = ids;
+        _facilityOps = facilityOps;
     }
 
     public async Task<IActionResult> Index(string? tab)
@@ -317,22 +320,14 @@ public class AdminController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SetFacilityStatus(string id, FacilityStatus status)
     {
-        var facility = await _db.Facilities.FirstOrDefaultAsync(f => f.Id == id);
-        if (facility is null)
+        var actorId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var (ok, message) = await _facilityOps.SetFacilityStatusAsync(id, status, actorId);
+        if (!ok)
         {
             return NotFound();
         }
 
-        facility.Status = status;
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "FacilityStatusChanged",
-            Entity = $"Facility:{facility.Id}",
-            Details = $"{facility.Name} → {status}"
-        });
-        await _db.SaveChangesAsync();
-        TempData["Success"] = $"{facility.Name} marked as {status}.";
+        TempData["Success"] = message;
         return RedirectToAction(nameof(Index), new { tab = "facilities" });
     }
 
@@ -382,33 +377,9 @@ public class AdminController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> AddInventory(string facilityId, string name, int quantity, InventoryCondition condition = InventoryCondition.Good, string? notes = null)
     {
-        var catalogName = await ResolveCatalogEquipmentNameAsync(name);
-        if (catalogName is null || quantity < 0)
-        {
-            TempData["Error"] = catalogName is null
-                ? "Select equipment from the catalog. Use + Add equipment on the facility registry to create catalog items first."
-                : "Quantity cannot be negative.";
-            return RedirectToAction(nameof(EditFacility), new { id = facilityId });
-        }
-
-        var alreadyLinked = await _db.InventoryItems.AnyAsync(i =>
-            i.FacilityId == facilityId && i.Name.ToLower() == catalogName.ToLower());
-        if (alreadyLinked)
-        {
-            TempData["Error"] = $"“{catalogName}” is already linked to this facility. Update the existing inventory row instead.";
-            return RedirectToAction(nameof(EditFacility), new { id = facilityId });
-        }
-
-        _db.InventoryItems.Add(new InventoryItem
-        {
-            FacilityId = facilityId,
-            Name = catalogName,
-            Quantity = quantity,
-            Condition = condition,
-            Notes = notes
-        });
-        await _db.SaveChangesAsync();
-        TempData["Success"] = "Inventory item added from equipment catalog.";
+        var actorId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        var (ok, message) = await _facilityOps.AddInventoryAsync(facilityId, name, quantity, condition, notes, actorId);
+        TempData[ok ? "Success" : "Error"] = message;
         return RedirectToAction(nameof(EditFacility), new { id = facilityId });
     }
 

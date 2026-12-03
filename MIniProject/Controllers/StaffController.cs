@@ -17,12 +17,18 @@ public class StaffController : Controller
     private readonly ApplicationDbContext _db;
     private readonly BookingService _bookingService;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly FacilityOperationsService _facilityOps;
 
-    public StaffController(ApplicationDbContext db, BookingService bookingService, UserManager<ApplicationUser> userManager)
+    public StaffController(
+        ApplicationDbContext db,
+        BookingService bookingService,
+        UserManager<ApplicationUser> userManager,
+        FacilityOperationsService facilityOps)
     {
         _db = db;
         _bookingService = bookingService;
         _userManager = userManager;
+        _facilityOps = facilityOps;
     }
 
     /// <summary>Staff dashboard now lives on Home; keep this route as a redirect.</summary>
@@ -60,6 +66,64 @@ public class StaffController : Controller
 
         return View();
     }
+
+    /// <summary>Staff may add inventory and change inventory condition; deleting and full edits stay with administrators.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Inventory()
+    {
+        ViewBag.Facilities = await _db.Facilities
+            .Include(f => f.InventoryItems)
+            .Where(f => f.IsActive)
+            .OrderBy(f => f.Name)
+            .ToListAsync();
+        ViewBag.EquipmentOptions = await _facilityOps.GetActiveEquipmentCatalogNamesAsync();
+        return View();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddInventory(string facilityId, string name, int quantity, InventoryCondition condition = InventoryCondition.Good, string? notes = null)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Select a valid condition and quantity.";
+            return RedirectToAction(nameof(Inventory));
+        }
+
+        var (ok, message) = await _facilityOps.AddInventoryAsync(facilityId, name, quantity, condition, notes, CurrentUserId());
+        TempData[ok ? "Success" : "Error"] = message;
+        return RedirectToAction(nameof(Inventory));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetInventoryCondition(string id, InventoryCondition condition)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Select a valid condition.";
+            return RedirectToAction(nameof(Inventory));
+        }
+
+        var (ok, message, _) = await _facilityOps.UpdateInventoryConditionAsync(id, condition, CurrentUserId());
+        TempData[ok ? "Success" : "Error"] = message;
+        return RedirectToAction(nameof(Inventory));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetFacilityStatus(string id, FacilityStatus status)
+    {
+        var (ok, message) = ModelState.IsValid
+            ? await _facilityOps.SetFacilityStatusAsync(id, status, CurrentUserId())
+            : (false, "Select a valid facility status.");
+        TempData[ok ? "Success" : "Error"] = message;
+        if (User.IsInRole(AppRoles.Administrator))
+        {
+            return RedirectToAction("Index", "Admin", new { tab = "facilities" });
+        }
+
+        return RedirectAfterStaffMutation("facilities");
+    }
+
+    private string? CurrentUserId() => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(string id)
