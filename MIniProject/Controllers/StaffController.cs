@@ -67,31 +67,50 @@ public class StaffController : Controller
         return View();
     }
 
-    /// <summary>Staff may add inventory and change inventory condition; deleting and full edits stay with administrators.</summary>
+    /// <summary>Staff may add stock to inventory a facility already has and change inventory condition; deleting and full edits stay with administrators.</summary>
     [HttpGet]
-    public async Task<IActionResult> Inventory()
+    public async Task<IActionResult> Inventory(string? facilityId)
     {
-        ViewBag.Facilities = await _db.Facilities
-            .Include(f => f.InventoryItems)
+        var facilities = await _db.Facilities
+            .AsNoTracking()
             .Where(f => f.IsActive)
             .OrderBy(f => f.Name)
             .ToListAsync();
-        ViewBag.EquipmentOptions = await _facilityOps.GetActiveEquipmentCatalogNamesAsync();
+
+        var selected = facilities.FirstOrDefault(f => f.Id == facilityId) ?? facilities.FirstOrDefault();
+        var items = new List<InventoryItem>();
+        if (selected is not null)
+        {
+            items = await _db.InventoryItems
+                .AsNoTracking()
+                .Where(i => i.FacilityId == selected.Id)
+                .OrderBy(i => i.Name)
+                .ToListAsync();
+        }
+
+        ViewBag.Facilities = facilities;
+        ViewBag.SelectedFacility = selected;
+        ViewBag.InventoryItems = items;
+        ViewBag.EquipmentOptions = items
+            .Select(i => i.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        ViewBag.MaxQuantity = FacilityOperationsService.MaxInventoryAddQuantity;
         return View();
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> AddInventory(string facilityId, string name, int quantity, InventoryCondition condition = InventoryCondition.Good, string? notes = null)
+    public async Task<IActionResult> AddInventory(string facilityId, string name, int quantity, InventoryCondition condition = InventoryCondition.Good)
     {
         if (!ModelState.IsValid)
         {
             TempData["Error"] = "Select a valid condition and quantity.";
-            return RedirectToAction(nameof(Inventory));
+            return RedirectToAction(nameof(Inventory), new { facilityId });
         }
 
-        var (ok, message) = await _facilityOps.AddInventoryAsync(facilityId, name, quantity, condition, notes, CurrentUserId());
+        var (ok, message) = await _facilityOps.AddStockToExistingInventoryAsync(facilityId, name, quantity, condition, CurrentUserId());
         TempData[ok ? "Success" : "Error"] = message;
-        return RedirectToAction(nameof(Inventory));
+        return RedirectToAction(nameof(Inventory), new { facilityId });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -103,9 +122,9 @@ public class StaffController : Controller
             return RedirectToAction(nameof(Inventory));
         }
 
-        var (ok, message, _) = await _facilityOps.UpdateInventoryConditionAsync(id, condition, CurrentUserId());
+        var (ok, message, facilityId) = await _facilityOps.UpdateInventoryConditionAsync(id, condition, CurrentUserId());
         TempData[ok ? "Success" : "Error"] = message;
-        return RedirectToAction(nameof(Inventory));
+        return RedirectToAction(nameof(Inventory), new { facilityId });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
