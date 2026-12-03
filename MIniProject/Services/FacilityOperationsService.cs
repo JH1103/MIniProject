@@ -10,6 +10,8 @@ namespace MIniProject.Services;
 /// </summary>
 public class FacilityOperationsService
 {
+    public const int MaxInventoryAddQuantity = 1000;
+
     private readonly ApplicationDbContext _db;
 
     public FacilityOperationsService(ApplicationDbContext db)
@@ -93,6 +95,81 @@ public class FacilityOperationsService
         });
         await _db.SaveChangesAsync();
         return (true, "Inventory item added from equipment catalog.");
+    }
+
+    /// <summary>
+    /// Adds stock to an inventory row the facility already has (matched by equipment name).
+    /// An inventory row holds a single condition, so the existing condition is kept; a different
+    /// submitted condition is reported back and recorded in the audit details only.
+    /// </summary>
+    public async Task<(bool Ok, string Message)> AddStockToExistingInventoryAsync(
+        string? facilityId,
+        string? equipmentName,
+        int quantity,
+        InventoryCondition condition,
+        string? actorUserId)
+    {
+        if (string.IsNullOrWhiteSpace(facilityId) || string.IsNullOrWhiteSpace(equipmentName))
+        {
+            return (false, "Select a facility and equipment.");
+        }
+
+        if (quantity < 1 || quantity > MaxInventoryAddQuantity)
+        {
+            return (false, $"Quantity must be between 1 and {MaxInventoryAddQuantity}.");
+        }
+
+        if (!Enum.IsDefined(condition))
+        {
+            return (false, "Select a valid condition.");
+        }
+
+        var facility = await _db.Facilities.FirstOrDefaultAsync(f => f.Id == facilityId && f.IsActive);
+        if (facility is null)
+        {
+            return (false, "Facility not found.");
+        }
+
+        var trimmed = equipmentName.Trim();
+        var item = await _db.InventoryItems
+            .Where(i => i.FacilityId == facilityId && i.Name.ToLower() == trimmed.ToLower())
+            .OrderBy(i => i.Id)
+            .FirstOrDefaultAsync();
+        if (item is null)
+        {
+            return (false, $"“{trimmed}” is not in {facility.Name}'s inventory. Choose equipment this facility already has.");
+        }
+
+        var previousQuantity = item.Quantity;
+        item.Quantity = previousQuantity + quantity;
+
+        var conditionDiffers = item.Condition != condition;
+        var details = $"{item.Name}: {previousQuantity} → {item.Quantity} (+{quantity})";
+        if (conditionDiffers)
+        {
+            details += $" · submitted {condition}, row kept {item.Condition}";
+        }
+        else
+        {
+            details += $" · {item.Condition}";
+        }
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            UserId = actorUserId,
+            Action = "InventoryAdded",
+            Entity = $"Facility:{facilityId}",
+            Details = details
+        });
+        await _db.SaveChangesAsync();
+
+        var message = $"Added {quantity} × {item.Name} to {facility.Name} (now {item.Quantity}).";
+        if (conditionDiffers)
+        {
+            message += $" The inventory row stays {item.Condition} because it holds one condition for all units; use Update to change it.";
+        }
+
+        return (true, message);
     }
 
     public async Task<(bool Ok, string Message, string? FacilityId)> UpdateInventoryConditionAsync(
