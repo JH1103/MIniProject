@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MIniProject.Data;
 using MIniProject.Models;
+using MIniProject.ViewModels;
 
 namespace MIniProject.Services;
 
@@ -449,6 +450,15 @@ public class BookingService
         booking.ApprovedByUserId = staffUserId;
         booking.ApprovedAt = DateTime.UtcNow;
         booking.PaymentHoldExpiresAt = DateTime.UtcNow.AddMinutes(booking.Facility?.PaymentHoldMinutes ?? 15);
+        var approvedMember = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == booking.MemberId)
+            .Select(u => u.FullName)
+            .FirstOrDefaultAsync(ct);
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.BookingApproved,
+            staffUserId,
+            $"Booking:{booking.Id}",
+            $"{booking.Facility?.Name} {booking.StartUtc:u} - {booking.EndUtc:u} · {approvedMember}"));
 
         if (!await _db.Invoices.AnyAsync(i => i.BookingId == booking.Id, ct))
         {

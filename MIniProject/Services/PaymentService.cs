@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MIniProject.Data;
 using MIniProject.Models;
+using MIniProject.ViewModels;
 
 namespace MIniProject.Services;
 
@@ -152,6 +153,7 @@ public class PaymentService
     public async Task<(bool Ok, string? Error)> RequestRefundAsync(string bookingId, string userId, string reason, bool byClubhouse, CancellationToken ct = default)
     {
         var booking = await _db.Bookings
+            .Include(b => b.Facility)
             .Include(b => b.Invoice)!.ThenInclude(i => i!.Payments)
             .FirstOrDefaultAsync(b => b.Id == bookingId, ct);
 
@@ -205,6 +207,16 @@ public class PaymentService
 
         // Linked rentals become Cancelled (inactive) so the member cannot keep using them.
         await _bookingService.CancelLinkedEquipmentRentalsAsync([booking.Id], ct);
+
+        if (byClubhouse)
+        {
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.BookingCancelledByStaff,
+                userId,
+                $"Booking:{booking.Id}",
+                $"{booking.Facility?.Name} {booking.StartUtc:u} · {reason}" +
+                (refundAmount > 0 ? $" · refund MYR {refundAmount:N2}" : string.Empty)));
+        }
 
         await _db.SaveChangesAsync(ct);
         return (true, null);

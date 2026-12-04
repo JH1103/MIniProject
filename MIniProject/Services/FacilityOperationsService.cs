@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MIniProject.Data;
 using MIniProject.Models;
+using MIniProject.ViewModels;
 
 namespace MIniProject.Services;
 
@@ -33,13 +34,11 @@ public class FacilityOperationsService
         }
 
         facility.Status = status;
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = actorUserId,
-            Action = "FacilityStatusChanged",
-            Entity = $"Facility:{facility.Id}",
-            Details = $"{facility.Name} → {status}"
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.FacilityStatusChanged,
+            actorUserId,
+            $"Facility:{facility.Id}",
+            $"{facility.Name} → {status}"));
         await _db.SaveChangesAsync();
         return (true, $"{facility.Name} marked as {status}.");
     }
@@ -86,13 +85,11 @@ public class FacilityOperationsService
             Condition = condition,
             Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim()
         });
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = actorUserId,
-            Action = "InventoryAdded",
-            Entity = $"Facility:{facilityId}",
-            Details = $"{catalogName} × {quantity} · {condition}"
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.InventoryAdded,
+            actorUserId,
+            $"Facility:{facilityId}",
+            $"{catalogName} × {quantity} · {condition}"));
         await _db.SaveChangesAsync();
         return (true, "Inventory item added from equipment catalog.");
     }
@@ -154,13 +151,11 @@ public class FacilityOperationsService
             details += $" · {item.Condition}";
         }
 
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = actorUserId,
-            Action = "InventoryAdded",
-            Entity = $"Facility:{facilityId}",
-            Details = details
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.InventoryAdded,
+            actorUserId,
+            $"Facility:{facilityId}",
+            details));
         await _db.SaveChangesAsync();
 
         var message = $"Added {quantity} × {item.Name} to {facility.Name} (now {item.Quantity}).";
@@ -195,13 +190,11 @@ public class FacilityOperationsService
         }
 
         item.Condition = condition;
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = actorUserId,
-            Action = "InventoryStatusChanged",
-            Entity = $"InventoryItem:{item.Id}",
-            Details = $"{item.Name} · {previous} → {condition}"
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.InventoryStatusChanged,
+            actorUserId,
+            $"InventoryItem:{item.Id}",
+            $"{item.Name} · {previous} → {condition}"));
         await _db.SaveChangesAsync();
         return (true, $"“{item.Name}” marked as {condition}.", item.FacilityId);
     }
