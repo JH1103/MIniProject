@@ -80,32 +80,15 @@ public class ReportsController : Controller
         return View(report);
     }
 
+    /// <summary>PDF of the staff / admin activity audit for the filter the page has applied.</summary>
     [HttpGet]
-    public async Task<IActionResult> ExportStaffActivity(StaffActivityFilterViewModel filter)
+    public async Task<IActionResult> ExportStaffActivityPdf(StaffActivityFilterViewModel filter)
     {
         var report = await _reportService.GetStaffActivityReportAsync(filter);
-        var sb = new StringBuilder();
-        sb.AppendLine("DateUtc,ActionType,StaffUserId,StaffName,Member,Reference,Detail");
-        foreach (var row in report.Rows)
-        {
-            sb.AppendLine(
-                $"{row.OccurredAtUtc:u}," +
-                $"\"{EscapeCsv(row.ActionType)}\"," +
-                $"\"{EscapeCsv(row.StaffUserId)}\"," +
-                $"\"{EscapeCsv(row.StaffName)}\"," +
-                $"\"{EscapeCsv(row.MemberName)}\"," +
-                $"\"{EscapeCsv(row.Reference)}\"," +
-                $"\"{EscapeCsv(row.Detail)}\"");
-        }
-
-        return File(
-            Encoding.UTF8.GetBytes(sb.ToString()),
-            "text/csv",
-            $"staff-activity-{DateTime.UtcNow:yyyyMMdd}.csv");
+        var generatedAt = DateTime.UtcNow;
+        var pdf = _pdfService.BuildStaffActivityReport(report, await GetClubNameAsync(), generatedAt);
+        return File(pdf, "application/pdf", $"staff-activity-{generatedAt:yyyyMMdd}.pdf");
     }
-
-    private static string EscapeCsv(string? value) =>
-        (value ?? string.Empty).Replace("\"", "\"\"");
 
     /// <summary>Filtered CSV: per-module summary and chart data, plus booking rows when Module 1 is selected.</summary>
     [HttpGet]

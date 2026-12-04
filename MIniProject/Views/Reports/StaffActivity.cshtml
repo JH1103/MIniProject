@@ -15,13 +15,13 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <a class="btn btn-ghost" asp-action="Index">Back to module reports</a>
-                <a class="btn btn-primary"
-                   asp-action="ExportStaffActivity"
+                <a class="btn btn-primary" id="export-staff-activity-pdf"
+                   asp-action="ExportStaffActivityPdf"
                    asp-route-FromDate="@filter.FromDate?.ToString("yyyy-MM-dd")"
                    asp-route-ToDate="@filter.ToDate?.ToString("yyyy-MM-dd")"
                    asp-route-StaffUserId="@filter.StaffUserId"
                    asp-route-MemberQuery="@filter.MemberQuery"
-                   asp-route-ActionType="@filter.ActionType">Export CSV</a>
+                   asp-route-ActionType="@filter.ActionType">Export PDF</a>
             </div>
         </div>
 
@@ -43,7 +43,7 @@
 
         <div class="panel mb-4">
             <h3 class="h5 mb-3">Filters</h3>
-            <form method="get" asp-action="StaffActivity" class="row g-3 align-items-end">
+            <form method="get" asp-action="StaffActivity" id="staff-activity-filter-form" class="row g-3 align-items-end">
                 <div class="col-md-2">
                     <label class="form-label" for="FromDate">From</label>
                     <input id="FromDate" class="form-control" type="date" name="FromDate" value="@filter.FromDate?.ToString("yyyy-MM-dd")" />
@@ -120,3 +120,7 @@
         </div>
     </div>
 </section>
+
+@section Scripts {
+    <script src="~/js/staff-activity-export.js" asp-append-version="true"></script>
+}

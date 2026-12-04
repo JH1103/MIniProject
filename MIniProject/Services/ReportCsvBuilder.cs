@@ -124,4 +124,26 @@ public static class ReportExportLabels
         ReportViewModes.Chart => "Charts only",
         _ => "Summary + charts"
     };
+
+    public static string StaffActivityDateRange(StaffActivityFilterViewModel filter) =>
+        filter.FromDate is { } from && filter.ToDate is { } to
+            ? $"{from:dd MMM yyyy} – {to:dd MMM yyyy} (UTC)"
+            : "Default period";
+
+    public static string StaffActivityStaff(StaffActivityFilterViewModel filter)
+    {
+        var selected = filter.StaffOptions.FirstOrDefault(o => o.Selected && !string.IsNullOrEmpty(o.Value));
+        if (selected is not null) return selected.Text;
+        return string.IsNullOrWhiteSpace(filter.StaffUserId) ? "All staff / admin" : filter.StaffUserId.Trim();
+    }
+
+    public static string StaffActivityMember(StaffActivityFilterViewModel filter) =>
+        string.IsNullOrWhiteSpace(filter.MemberQuery) ? "All members" : $"\"{filter.MemberQuery.Trim()}\"";
+
+    public static string StaffActivityAction(StaffActivityFilterViewModel filter) => filter.ActionType switch
+    {
+        StaffActivityActionType.MemberCheckIn => "Member check-in",
+        StaffActivityActionType.EquipmentPickup => "Equipment taken",
+        _ => "All actions"
+    };
 }

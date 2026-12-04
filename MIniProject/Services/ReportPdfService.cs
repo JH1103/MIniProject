@@ -80,6 +80,91 @@ public class ReportPdfService
         }).GeneratePdf();
     }
 
+    /// <summary>
+    /// Builds the Staff / admin activity audit PDF for the filter the page applied: one row per audited action
+    /// (landscape, repeating table header across pages). Times are shown in UTC.
+    /// </summary>
+    public byte[] BuildStaffActivityReport(StaffActivityReportViewModel report, string clubName, DateTime generatedAtUtc)
+    {
+        var filter = report.Filter;
+        var generatedAt = generatedAtUtc.ToString("dd MMM yyyy HH:mm") + " UTC";
+
+        return Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4.Landscape());
+                page.Margin(36);
+                page.DefaultTextStyle(x => x.FontSize(11).FontColor(Colors.Grey.Darken3));
+
+                page.Header().Column(col =>
+                {
+                    col.Item().Text(clubName).SemiBold().FontSize(18).FontColor(Colors.Green.Darken3);
+                    col.Item().Text("Staff / admin activity audit").FontSize(14).FontColor(Colors.Grey.Darken2);
+                    col.Item().Text($"Date range: {ReportExportLabels.StaffActivityDateRange(filter)}").FontSize(10).FontColor(Colors.Grey.Darken1);
+                    col.Item().Text($"Staff / admin: {ReportExportLabels.StaffActivityStaff(filter)} · Member: {ReportExportLabels.StaffActivityMember(filter)} · Action type: {ReportExportLabels.StaffActivityAction(filter)}")
+                        .FontSize(10).FontColor(Colors.Grey.Darken1);
+                    col.Item().Text($"Generated {generatedAt}").FontSize(10).FontColor(Colors.Grey.Medium);
+                    col.Item().PaddingTop(8).LineHorizontal(1).LineColor(Colors.Green.Darken2);
+                });
+
+                page.Content().PaddingVertical(14).Column(col =>
+                {
+                    col.Spacing(10);
+                    col.Item().Text($"Total actions: {report.TotalCount:N0} · Member check-ins: {report.MemberCheckInCount:N0} · Equipment taken: {report.EquipmentPickupCount:N0}")
+                        .SemiBold().FontSize(12).FontColor(Colors.Green.Darken3);
+
+                    if (report.Rows.Count == 0)
+                    {
+                        col.Item().PaddingTop(8).Text("No staff/admin activity for the selected filters and date range.")
+                            .FontSize(13).FontColor(Colors.Grey.Darken2);
+                        return;
+                    }
+
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(cols =>
+                        {
+                            cols.RelativeColumn(2.2f);
+                            cols.RelativeColumn(2.4f);
+                            cols.RelativeColumn(2.4f);
+                            cols.RelativeColumn(2.6f);
+                            cols.RelativeColumn(2f);
+                            cols.RelativeColumn(2.6f);
+                        });
+                        table.Header(h =>
+                        {
+                            h.Cell().Element(HeaderCell).Text("Date (UTC)");
+                            h.Cell().Element(HeaderCell).Text("Staff / admin");
+                            h.Cell().Element(HeaderCell).Text("Member / guest");
+                            h.Cell().Element(HeaderCell).Text("Booking / rental");
+                            h.Cell().Element(HeaderCell).Text("Action");
+                            h.Cell().Element(HeaderCell).Text("Detail");
+                        });
+
+                        foreach (var row in report.Rows)
+                        {
+                            table.Cell().Element(StaffBodyCell).Text(row.OccurredAtUtc.ToString("dd MMM yyyy HH:mm"));
+                            table.Cell().Element(StaffBodyCell).Text(row.StaffName);
+                            table.Cell().Element(StaffBodyCell).Text(row.MemberName);
+                            table.Cell().Element(StaffBodyCell).Text(row.Reference);
+                            table.Cell().Element(StaffBodyCell).Text(row.ActionType);
+                            table.Cell().Element(StaffBodyCell).Text(row.Detail);
+                        }
+                    });
+                });
+
+                page.Footer().AlignCenter().Text(text =>
+                {
+                    text.Span($"{clubName} · confidential staff activity audit · page ");
+                    text.CurrentPageNumber();
+                    text.Span(" / ");
+                    text.TotalPages();
+                });
+            });
+        }).GeneratePdf();
+    }
+
     private static void SummarySection(ColumnDescriptor section, ModuleSummaryCard card)
     {
         section.Item().ShowEntire().Column(c =>
@@ -188,4 +273,7 @@ public class ReportPdfService
 
     private static IContainer BodyCell(IContainer container) =>
         container.PaddingVertical(3).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten3);
+
+    private static IContainer StaffBodyCell(IContainer container) =>
+        container.PaddingVertical(5).PaddingRight(6).BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten3);
 }
