@@ -140,10 +140,6 @@ public static class ReportExportLabels
     public static string StaffActivityMember(StaffActivityFilterViewModel filter) =>
         string.IsNullOrWhiteSpace(filter.MemberQuery) ? "All members" : $"\"{filter.MemberQuery.Trim()}\"";
 
-    public static string StaffActivityAction(StaffActivityFilterViewModel filter) => filter.ActionType switch
-    {
-        StaffActivityActionType.MemberCheckIn => "Member check-in",
-        StaffActivityActionType.EquipmentPickup => "Equipment taken",
-        _ => "All actions"
-    };
+    public static string StaffActivityAction(StaffActivityFilterViewModel filter) =>
+        StaffActivityActions.Label(filter.ActionType);
 }

@@ -119,9 +119,12 @@ public class AdminController : Controller
             return View(model);
         }
 
-        if (string.IsNullOrEmpty(model.Id))
+        var isNewFacility = string.IsNullOrEmpty(model.Id);
+        Facility? auditedFacility;
+        if (isNewFacility)
         {
             _db.Facilities.Add(model);
+            auditedFacility = model;
         }
         else
         {
@@ -130,6 +133,8 @@ public class AdminController : Controller
             {
                 return NotFound();
             }
+
+            auditedFacility = existing;
 
             existing.Name = model.Name;
             existing.Category = model.Category;
@@ -146,6 +151,13 @@ public class AdminController : Controller
             existing.PaymentHoldMinutes = model.PaymentHoldMinutes;
         }
 
+        // A new facility only gets its id when saved, so write the audit row afterwards.
+        await _db.SaveChangesAsync();
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            isNewFacility ? StaffActivityActionType.FacilityCreated : StaffActivityActionType.FacilityUpdated,
+            CurrentUserId(),
+            $"Facility:{auditedFacility.Id}",
+            $"{auditedFacility.Name} · {auditedFacility.Category} · {auditedFacility.Status}"));
         await _db.SaveChangesAsync();
         TempData["Success"] = "Facility saved.";
         return RedirectToAction(nameof(Index), new { tab = "facilities" });
@@ -230,13 +242,11 @@ public class AdminController : Controller
         if (string.IsNullOrEmpty(model.Id))
         {
             _db.EquipmentCatalogEntries.Add(model);
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "EquipmentCatalogCreated",
-                Entity = "EquipmentCatalogEntry",
-                Details = model.Name
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.EquipmentCatalogCreated,
+                CurrentUserId(),
+                "EquipmentCatalogEntry",
+                model.Name));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"Equipment “{model.Name}” added to catalog.";
         }
@@ -265,13 +275,11 @@ public class AdminController : Controller
                 }
             }
 
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "EquipmentCatalogUpdated",
-                Entity = $"EquipmentCatalogEntry:{existing.Id}",
-                Details = existing.Name
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.EquipmentCatalogUpdated,
+                CurrentUserId(),
+                $"EquipmentCatalogEntry:{existing.Id}",
+                existing.Name));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"Equipment “{existing.Name}” updated.";
         }
@@ -292,26 +300,22 @@ public class AdminController : Controller
         if (linkedCount > 0)
         {
             item.IsActive = false;
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "EquipmentCatalogDeactivated",
-                Entity = $"EquipmentCatalogEntry:{item.Id}",
-                Details = $"{item.Name} (linked to {linkedCount} facility inventory row(s))"
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.EquipmentCatalogDeactivated,
+                CurrentUserId(),
+                $"EquipmentCatalogEntry:{item.Id}",
+                $"{item.Name} (linked to {linkedCount} facility inventory row(s))"));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"“{item.Name}” is linked to facility inventory, so it was deactivated instead of deleted.";
             return RedirectToAction(nameof(Index), new { tab = "facilities" });
         }
 
         _db.EquipmentCatalogEntries.Remove(item);
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "EquipmentCatalogDeleted",
-            Entity = $"EquipmentCatalogEntry:{id}",
-            Details = item.Name
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.EquipmentCatalogDeleted,
+            CurrentUserId(),
+            $"EquipmentCatalogEntry:{id}",
+            item.Name));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Equipment “{item.Name}” removed from catalog.";
         return RedirectToAction(nameof(Index), new { tab = "facilities" });
@@ -349,26 +353,22 @@ public class AdminController : Controller
         {
             facility.IsActive = false;
             facility.Status = FacilityStatus.Closed;
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "FacilitySoftDeleted",
-                Entity = $"Facility:{facility.Id}",
-                Details = $"{facility.Name} deactivated (has upcoming bookings)."
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.FacilitySoftDeleted,
+                CurrentUserId(),
+                $"Facility:{facility.Id}",
+                $"{facility.Name} deactivated (has upcoming bookings)."));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"“{facility.Name}” has upcoming bookings, so it was deactivated instead of deleted.";
             return RedirectToAction(nameof(Index), new { tab = "facilities" });
         }
 
         _db.Facilities.Remove(facility);
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "FacilityDeleted",
-            Entity = $"Facility:{id}",
-            Details = facility.Name
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.FacilityDeleted,
+            CurrentUserId(),
+            $"Facility:{id}",
+            facility.Name));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Facility “{facility.Name}” deleted.";
         return RedirectToAction(nameof(Index), new { tab = "facilities" });
@@ -419,14 +419,22 @@ public class AdminController : Controller
             return RedirectToAction(nameof(EditFacility), new { id = item.FacilityId });
         }
 
+        var before = $"{item.Name} × {item.Quantity} · {item.Condition}";
         item.Name = catalogName;
         item.Quantity = quantity;
         item.Condition = condition;
         item.Notes = notes;
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.InventoryUpdated,
+            CurrentUserId(),
+            $"InventoryItem:{item.Id}",
+            $"{before} → {item.Name} × {item.Quantity} · {item.Condition}"));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Inventory “{item.Name}” updated.";
         return RedirectToAction(nameof(EditFacility), new { id = item.FacilityId });
     }
+
+    private string? CurrentUserId() => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
 
     private async Task<string?> ResolveCatalogEquipmentNameAsync(string? name, bool allowInactive = false)
     {
@@ -473,6 +481,11 @@ public class AdminController : Controller
         }
 
         _db.InventoryItems.Remove(item);
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.InventoryDeleted,
+            CurrentUserId(),
+            $"InventoryItem:{item.Id}",
+            $"{item.Name} × {item.Quantity} removed from facility {facilityId}"));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Inventory “{item.Name}” deleted.";
         return RedirectToAction(nameof(EditFacility), new { id = facilityId });
@@ -481,13 +494,20 @@ public class AdminController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> BlockOut(string facilityId, DateTime start, DateTime end, string reason)
     {
+        var blockStartUtc = DateTime.SpecifyKind(start, DateTimeKind.Local).ToUniversalTime();
+        var blockEndUtc = DateTime.SpecifyKind(end, DateTimeKind.Local).ToUniversalTime();
         _db.FacilityBlockOuts.Add(new FacilityBlockOut
         {
             FacilityId = facilityId,
-            StartUtc = DateTime.SpecifyKind(start, DateTimeKind.Local).ToUniversalTime(),
-            EndUtc = DateTime.SpecifyKind(end, DateTimeKind.Local).ToUniversalTime(),
+            StartUtc = blockStartUtc,
+            EndUtc = blockEndUtc,
             Reason = reason
         });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.FacilityBlockOutAdded,
+            CurrentUserId(),
+            $"Facility:{facilityId}",
+            $"{blockStartUtc:u} - {blockEndUtc:u} · {reason}"));
         await _db.SaveChangesAsync();
         TempData["Success"] = "Block-out saved.";
         return RedirectToAction(nameof(EditFacility), new { id = facilityId });
@@ -532,13 +552,11 @@ public class AdminController : Controller
             }
         }
 
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = adminId,
-            Action = approve ? "RefundApproved" : "RefundRejected",
-            Entity = $"RefundRequest:{refund.Id}",
-            Details = $"Invoice {refund.Invoice?.InvoiceNumber} · MYR {refund.Amount:N2} · {refund.Reason}"
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            approve ? StaffActivityActionType.RefundApproved : StaffActivityActionType.RefundRejected,
+            adminId,
+            $"RefundRequest:{refund.Id}",
+            $"Invoice {refund.Invoice?.InvoiceNumber} · MYR {refund.Amount:N2} · {refund.Reason}"));
 
         await _db.SaveChangesAsync();
         TempData["Success"] = approve
@@ -556,7 +574,13 @@ public class AdminController : Controller
             return NotFound();
         }
 
+        var previousValue = setting.Value;
         setting.Value = value;
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.SystemSettingUpdated,
+            CurrentUserId(),
+            $"SystemSetting:{setting.Id}",
+            $"{setting.Key}: {previousValue} → {value}"));
         await _db.SaveChangesAsync();
         TempData["Success"] = "Setting updated.";
         return RedirectToAction(nameof(Index), new { tab = "audit" });
@@ -602,13 +626,11 @@ public class AdminController : Controller
         if (string.IsNullOrEmpty(model.Id))
         {
             _db.MembershipPlans.Add(model);
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "MembershipPlanCreated",
-                Entity = "MembershipPlan",
-                Details = $"{model.Name} · MYR {model.AnnualFee:N2}"
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.MembershipPlanCreated,
+                CurrentUserId(),
+                "MembershipPlan",
+                $"{model.Name} · MYR {model.AnnualFee:N2}"));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"Membership plan “{model.Name}” created.";
         }
@@ -628,13 +650,11 @@ public class AdminController : Controller
             existing.DiscountPercent = model.DiscountPercent;
             existing.IsActive = model.IsActive;
 
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "MembershipPlanUpdated",
-                Entity = $"MembershipPlan:{existing.Id}",
-                Details = $"{existing.Name} · MYR {existing.AnnualFee:N2} · active={existing.IsActive}"
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.MembershipPlanUpdated,
+                CurrentUserId(),
+                $"MembershipPlan:{existing.Id}",
+                $"{existing.Name} · MYR {existing.AnnualFee:N2} · active={existing.IsActive}"));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"Membership plan “{existing.Name}” updated.";
         }
@@ -659,26 +679,22 @@ public class AdminController : Controller
         {
             // Soft-delete so historical subscriptions remain valid.
             plan.IsActive = false;
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "MembershipPlanDeactivated",
-                Entity = $"MembershipPlan:{plan.Id}",
-                Details = $"{plan.Name} deactivated (has existing subscriptions)."
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.MembershipPlanDeactivated,
+                CurrentUserId(),
+                $"MembershipPlan:{plan.Id}",
+                $"{plan.Name} deactivated (has existing subscriptions)."));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"“{plan.Name}” has subscriptions, so it was deactivated instead of deleted.";
         }
         else
         {
             _db.MembershipPlans.Remove(plan);
-            _db.AuditLogs.Add(new AuditLog
-            {
-                UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-                Action = "MembershipPlanDeleted",
-                Entity = $"MembershipPlan:{id}",
-                Details = plan.Name
-            });
+            _db.AuditLogs.Add(StaffActivityActions.Entry(
+                StaffActivityActionType.MembershipPlanDeleted,
+                CurrentUserId(),
+                $"MembershipPlan:{id}",
+                plan.Name));
             await _db.SaveChangesAsync();
             TempData["Success"] = $"Membership plan “{plan.Name}” deleted.";
         }
@@ -743,13 +759,11 @@ public class AdminController : Controller
         }
 
         await _userManager.AddToRoleAsync(user, AppRoles.Staff);
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "StaffCreated",
-            Entity = $"User:{user.Id}",
-            Details = user.Email
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.StaffCreated,
+            CurrentUserId(),
+            $"User:{user.Id}",
+            user.Email));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Staff account “{user.FullName}” created.";
         return RedirectToAction(nameof(Index), new { tab = "membership" });
@@ -812,13 +826,11 @@ public class AdminController : Controller
 
         user.MembershipStatus = model.MembershipStatus;
         await _userManager.UpdateAsync(user);
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "MemberStatusUpdated",
-            Entity = $"User:{user.Id}",
-            Details = $"{user.Email} → {user.MembershipStatus}"
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.MemberStatusUpdated,
+            CurrentUserId(),
+            $"User:{user.Id}",
+            $"{user.Email} → {user.MembershipStatus}"));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Membership status for “{user.FullName}” updated.";
         return RedirectToAction(nameof(Index), new { tab = "membership" });
@@ -858,13 +870,11 @@ public class AdminController : Controller
         user.LockoutEnd = DateTimeOffset.MaxValue;
         await _userManager.UpdateAsync(user);
 
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "MemberDeactivated",
-            Entity = $"User:{user.Id}",
-            Details = user.Email
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.MemberDeactivated,
+            CurrentUserId(),
+            $"User:{user.Id}",
+            user.Email));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Member “{user.FullName}” deactivated and locked out.";
         return RedirectToAction(nameof(Index), new { tab = "membership" });
@@ -889,13 +899,11 @@ public class AdminController : Controller
             sub.Status = MembershipStatus.Expired;
         }
 
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "SubscriptionCancelled",
-            Entity = $"Subscription:{sub.Id}",
-            Details = $"{sub.User?.Email} · {sub.MembershipPlan?.Name}"
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.SubscriptionCancelled,
+            CurrentUserId(),
+            $"Subscription:{sub.Id}",
+            $"{sub.User?.Email} · {sub.MembershipPlan?.Name}"));
         await _db.SaveChangesAsync();
         TempData["Success"] = "Subscription cancelled.";
         return RedirectToAction(nameof(Index), new { tab = "membership" });
@@ -921,13 +929,11 @@ public class AdminController : Controller
         }
 
         _db.Subscriptions.Remove(sub);
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
-            Action = "SubscriptionDeleted",
-            Entity = $"Subscription:{id}",
-            Details = "Removed invalid/inactive subscription record"
-        });
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.SubscriptionDeleted,
+            CurrentUserId(),
+            $"Subscription:{id}",
+            "Removed invalid/inactive subscription record"));
         await _db.SaveChangesAsync();
         TempData["Success"] = "Invalid subscription record deleted.";
         return RedirectToAction(nameof(Index), new { tab = "membership" });

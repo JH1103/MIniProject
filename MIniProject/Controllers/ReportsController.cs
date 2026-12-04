@@ -70,8 +70,9 @@ public class ReportsController : Controller
     }
 
     /// <summary>
-    /// Module 4 (Visitor Access &amp; Check-in) detailed audit: which staff/admin helped members check in
-    /// and which staff/admin marked equipment taken / picked up.
+    /// Module 4 (Visitor Access &amp; Check-in) detailed audit of staff/admin actions: check-in / check-out,
+    /// equipment pickup and return, booking approvals, facility and inventory changes and other admin actions.
+    /// The Action filter options come from <see cref="StaffActivityActions"/>.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> StaffActivity(StaffActivityFilterViewModel filter)

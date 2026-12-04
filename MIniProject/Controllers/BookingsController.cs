@@ -337,6 +337,7 @@ public class BookingsController : Controller
     public async Task<IActionResult> Delete(string id)
     {
         var booking = await _db.Bookings
+            .Include(b => b.Facility)
             .Include(b => b.Invoice)
             .Include(b => b.EquipmentRentals)
             .FirstOrDefaultAsync(b => b.Id == id);
@@ -362,6 +363,11 @@ public class BookingsController : Controller
         }
 
         _db.Bookings.Remove(booking);
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            StaffActivityActionType.BookingDeleted,
+            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+            $"Booking:{booking.Id}",
+            $"Cancelled booking {booking.Facility?.Name} {booking.StartUtc:u} - {booking.EndUtc:u} deleted"));
         await _db.SaveChangesAsync();
         TempData["Success"] = $"Cancelled booking #{id} deleted.";
         return RedirectToAction("Index", "Admin", new { tab = "bookings" });

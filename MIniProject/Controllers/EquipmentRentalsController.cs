@@ -486,12 +486,27 @@ public class EquipmentRentalsController : Controller
                 rental.PickedUpByName = actor?.FullName;
             }
 
-            if (model.Status == EquipmentRentalStatus.Returned && rental.ReturnedAt is null)
+            var statusBeforeEdit = rental.Status;
+            var returnedNow = model.Status == EquipmentRentalStatus.Returned && rental.ReturnedAt is null;
+            if (returnedNow)
             {
                 rental.ReturnedAt = DateTime.UtcNow;
             }
 
+            var pickedUpNow = model.Status == EquipmentRentalStatus.Rented && statusBeforeEdit != EquipmentRentalStatus.Rented;
             rental.Status = model.Status;
+
+            // Pickup is audited from the rental's own pickup record; everything else gets an audit row here.
+            if (!pickedUpNow)
+            {
+                var edited = $"{item.Name} × {model.Quantity}" +
+                             (statusBeforeEdit != model.Status ? $" · status {statusBeforeEdit} → {model.Status}" : string.Empty);
+                _db.AuditLogs.Add(StaffActivityActions.Entry(
+                    returnedNow ? StaffActivityActionType.EquipmentReturned : StaffActivityActionType.EquipmentRentalEdited,
+                    User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+                    $"EquipmentRental:{rental.Id}",
+                    edited));
+            }
         }
 
         await _db.SaveChangesAsync();
@@ -530,6 +545,8 @@ public class EquipmentRentalsController : Controller
 
         rental.Status = EquipmentRentalStatus.Cancelled;
         EquipmentRentalLifecycle.RestoreStock(rental);
+        LogStaffRentalAction(StaffActivityActionType.EquipmentRentalCancelledByStaff, rental,
+            fee > 0 ? $"MYR {fee:N2} removed from unpaid charges" : null);
 
         if (bookingId is string bid && fee > 0)
         {
@@ -620,6 +637,7 @@ public class EquipmentRentalsController : Controller
         }
 
         EquipmentRentalLifecycle.MarkReturned(rental, DateTime.UtcNow);
+        LogStaffRentalAction(StaffActivityActionType.EquipmentReturned, rental);
         await _db.SaveChangesAsync();
         TempData["Success"] = "Equipment marked as returned.";
         return RedirectToAction(nameof(Index));
@@ -677,6 +695,7 @@ public class EquipmentRentalsController : Controller
             EquipmentRentalLifecycle.RestoreStock(rental);
         }
 
+        LogStaffRentalAction(StaffActivityActionType.EquipmentRentalDeleted, rental, $"was {rental.Status}");
         _db.EquipmentRentals.Remove(rental);
         await _db.SaveChangesAsync();
         TempData["Success"] = "Invalid rental record deleted.";
@@ -704,10 +723,30 @@ public class EquipmentRentalsController : Controller
             EquipmentRentalLifecycle.RestoreStock(rental);
         }
 
+        var statusBeforeInvalid = rental.Status;
         rental.Status = EquipmentRentalStatus.Invalid;
+        LogStaffRentalAction(StaffActivityActionType.EquipmentRentalMarkedInvalid, rental, $"was {statusBeforeInvalid}");
         await _db.SaveChangesAsync();
         TempData["Success"] = "Rental marked as invalid.";
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    private bool IsStaffActor() => User.IsInRole(AppRoles.Staff) || User.IsInRole(AppRoles.Administrator);
+
+    /// <summary>Audit row for a staff / admin action on a rental; members acting on their own rentals are not audited here.</summary>
+    private void LogStaffRentalAction(StaffActivityActionType type, EquipmentRental rental, string? extra = null)
+    {
+        if (!IsStaffActor())
+        {
+            return;
+        }
+
+        var detail = $"{rental.InventoryItem?.Name ?? "equipment"} × {rental.Quantity}";
+        _db.AuditLogs.Add(StaffActivityActions.Entry(
+            type,
+            User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value,
+            $"EquipmentRental:{rental.Id}",
+            string.IsNullOrWhiteSpace(extra) ? detail : $"{detail} · {extra}"));
     }
 
     private async Task<EquipmentRental?> LoadRentalAsync(string id) =>

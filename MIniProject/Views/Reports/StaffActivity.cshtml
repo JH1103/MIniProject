@@ -2,6 +2,9 @@
 @{
     ViewData["Title"] = "Staff activity report";
     var filter = Model.Filter;
+    var rangeError = filter.FromDate is { } rangeFrom && filter.ToDate is { } rangeTo && rangeFrom > rangeTo
+        ? "The From date must be on or before the To date."
+        : null;
 }
 
 <section class="section">
@@ -11,7 +14,7 @@
                 <div class="admin-hero__eyebrow">Module 4 · Visitor Access &amp; Check-in</div>
                 <span class="badge-soft">Top management</span>
                 <h2 class="mt-2 mb-1">Staff / admin activity audit</h2>
-                <p class="muted mb-0">Who helped members check in, and who marked equipment taken / picked up.</p>
+                <p class="muted mb-0">Check-ins, equipment pickups and returns, booking approvals, facility and inventory changes, and other staff and admin actions.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <a class="btn btn-ghost" asp-action="Index">Back to module reports</a>
@@ -42,35 +45,44 @@
         </div>
 
         <div class="panel mb-4">
-            <h3 class="h5 mb-3">Filters</h3>
-            <form method="get" asp-action="StaffActivity" id="staff-activity-filter-form" class="row g-3 align-items-end">
-                <div class="col-md-2">
-                    <label class="form-label" for="FromDate">From</label>
-                    <input id="FromDate" class="form-control" type="date" name="FromDate" value="@filter.FromDate?.ToString("yyyy-MM-dd")" />
+            <form method="get" asp-action="StaffActivity" id="staff-activity-filter-form" class="report-filter" aria-describedby="staff-activity-filter-status" novalidate>
+                <div class="report-filter__head mb-3">
+                    <h3 class="h5 mb-0">Filters</h3>
+                    <span id="staff-activity-filter-status" class="report-filter__status" role="status" aria-live="polite"></span>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="ToDate">To</label>
-                    <input id="ToDate" class="form-control" type="date" name="ToDate" value="@filter.ToDate?.ToString("yyyy-MM-dd")" />
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label" for="StaffUserId">Staff / admin</label>
-                    <select id="StaffUserId" class="form-select" name="StaffUserId" asp-items="filter.StaffOptions"></select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="ActionType">Action type</label>
-                    <select id="ActionType" class="form-select" name="ActionType">
-                        @foreach (var opt in Html.GetEnumSelectList<StaffActivityActionType>())
-                        {
-                            <option value="@opt.Value" selected="@(opt.Value == ((int)filter.ActionType).ToString())">@opt.Text</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="MemberQuery">Member</label>
-                    <input id="MemberQuery" class="form-control" name="MemberQuery" value="@filter.MemberQuery" placeholder="Name…" />
-                </div>
-                <div class="col-md-1">
-                    <button type="submit" class="btn btn-primary w-100">Apply</button>
+                @if (rangeError != null)
+                {
+                    <div class="alert alert-danger py-2 mb-3" role="alert" id="staff-activity-filter-error">@rangeError</div>
+                }
+                else
+                {
+                    <div class="alert alert-danger py-2 mb-3 d-none" role="alert" id="staff-activity-filter-error"></div>
+                }
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label" for="FromDate">From</label>
+                        <input id="FromDate" class="form-control" type="date" name="FromDate" value="@filter.FromDate?.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="ToDate">To</label>
+                        <input id="ToDate" class="form-control" type="date" name="ToDate" value="@filter.ToDate?.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="StaffUserId">Staff / admin</label>
+                        <select id="StaffUserId" class="form-select" name="StaffUserId" asp-items="filter.StaffOptions"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="ActionType">Action type</label>
+                        <select id="ActionType" class="form-select" name="ActionType" asp-items="StaffActivityActions.BuildSelectItems(filter.ActionType)"></select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label" for="MemberQuery">Member</label>
+                        <input id="MemberQuery" class="form-control" name="MemberQuery" value="@filter.MemberQuery" placeholder="Name…" autocomplete="off" />
+                    </div>
+                    <div class="col-md-1 d-flex gap-2">
+                        <noscript><button type="submit" class="btn btn-primary">Apply</button></noscript>
+                        <a class="btn btn-ghost w-100" data-filter-reset asp-action="StaffActivity">Reset</a>
+                    </div>
                 </div>
             </form>
         </div>

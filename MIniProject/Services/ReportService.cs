@@ -156,7 +156,7 @@ public partial class ReportService
                 rows.Add(new StaffActivityRowViewModel
                 {
                     OccurredAtUtc = c.CheckedInAt,
-                    ActionType = "Member check-in",
+                    ActionType = StaffActivityActions.Label(StaffActivityActionType.MemberCheckIn),
                     ActionTypeKey = nameof(StaffActivityActionType.MemberCheckIn),
                     StaffUserId = c.CheckedInByUserId ?? "",
                     StaffName = ResolveActorName(c.CheckedInByName, c.CheckedInByUserId),
@@ -195,7 +195,7 @@ public partial class ReportService
                 rows.Add(new StaffActivityRowViewModel
                 {
                     OccurredAtUtc = r.PickedUpAt!.Value,
-                    ActionType = "Equipment taken",
+                    ActionType = StaffActivityActions.Label(StaffActivityActionType.EquipmentPickup),
                     ActionTypeKey = nameof(StaffActivityActionType.EquipmentPickup),
                     StaffUserId = r.PickedUpByUserId ?? "",
                     StaffName = ResolveActorName(r.PickedUpByName, r.PickedUpByUserId),
@@ -207,6 +207,51 @@ public partial class ReportService
                     Detail = $"{equipment} × {r.Quantity}"
                 });
             }
+        }
+
+        if (action is StaffActivityActionType.All or StaffActivityActionType.MemberCheckOut)
+        {
+            var checkOuts = await _db.MemberCheckIns
+                .AsNoTracking()
+                .Include(c => c.Member)
+                .Include(c => c.Facility)
+                .Include(c => c.Booking)!.ThenInclude(b => b!.Facility)
+                .Where(c => c.CheckedOutAt != null &&
+                            c.CheckedOutAt >= fromUtc &&
+                            c.CheckedOutAt < toUtcExclusive)
+                .Where(c => staffId == null || c.CheckedOutByUserId == staffId)
+                .OrderByDescending(c => c.CheckedOutAt)
+                .Take(1000)
+                .ToListAsync(ct);
+
+            foreach (var c in checkOuts)
+            {
+                var memberName = c.Member?.FullName ?? "(unknown member)";
+                if (!MatchesMemberQuery(memberQuery, memberName, c.MemberId))
+                {
+                    continue;
+                }
+
+                var facility = c.Facility?.Name ?? c.Booking?.Facility?.Name ?? "facility";
+                rows.Add(new StaffActivityRowViewModel
+                {
+                    OccurredAtUtc = c.CheckedOutAt!.Value,
+                    ActionType = StaffActivityActions.Label(StaffActivityActionType.MemberCheckOut),
+                    ActionTypeKey = nameof(StaffActivityActionType.MemberCheckOut),
+                    StaffUserId = c.CheckedOutByUserId ?? "",
+                    StaffName = ResolveActorName(c.CheckedOutByName, c.CheckedOutByUserId),
+                    MemberName = memberName,
+                    MemberId = c.MemberId,
+                    Reference = c.BookingId is string bid ? $"Booking #{bid}" : "—",
+                    Detail = facility
+                });
+            }
+        }
+
+        var auditNames = StaffActivityActions.AuditNamesFor(action);
+        if (auditNames.Count > 0)
+        {
+            rows.AddRange(await GetAuditLogActivityRowsAsync(auditNames, fromUtc, toUtcExclusive, staffId, memberQuery, ct));
         }
 
         // Resolve any remaining blank staff names from current user directory.
@@ -935,6 +980,182 @@ public partial class ReportService
             Selected = string.Equals(u.Id, selectedStaffId, StringComparison.Ordinal)
         }));
         return options;
+    }
+
+    /// <summary>
+    /// Staff / admin actions written to AuditLogs. Member names are resolved from the audited entity
+    /// (booking, rental, user, subscription, refund) so the Member filter works for these rows too.
+    /// </summary>
+    private async Task<List<StaffActivityRowViewModel>> GetAuditLogActivityRowsAsync(
+        IReadOnlyCollection<string> auditNames,
+        DateTime fromUtc,
+        DateTime toUtcExclusive,
+        string? staffId,
+        string? memberQuery,
+        CancellationToken ct)
+    {
+        var logs = await _db.AuditLogs
+            .AsNoTracking()
+            .Where(a => auditNames.Contains(a.Action) && a.CreatedAt >= fromUtc && a.CreatedAt < toUtcExclusive)
+            .Where(a => staffId == null || a.UserId == staffId)
+            .OrderByDescending(a => a.CreatedAt)
+            .Take(1000)
+            .ToListAsync(ct);
+        if (logs.Count == 0)
+        {
+            return [];
+        }
+
+        var members = await ResolveAuditMembersAsync(logs, ct);
+        var result = new List<StaffActivityRowViewModel>();
+        foreach (var log in logs)
+        {
+            var hasMember = members.TryGetValue(log.Id, out var member);
+            if (!string.IsNullOrWhiteSpace(memberQuery) &&
+                (!hasMember || !MatchesMemberQuery(memberQuery, member.Name, member.Id)))
+            {
+                continue;
+            }
+
+            StaffActivityActions.TryFromAuditName(log.Action, out var type);
+            result.Add(new StaffActivityRowViewModel
+            {
+                OccurredAtUtc = log.CreatedAt,
+                ActionType = StaffActivityActions.LabelForAuditName(log.Action),
+                ActionTypeKey = type.ToString(),
+                StaffUserId = log.UserId ?? "",
+                StaffName = string.Empty,
+                MemberName = hasMember ? member.Name : "—",
+                MemberId = hasMember ? member.Id : null,
+                Reference = FormatAuditReference(log.Entity),
+                Detail = log.Details ?? string.Empty
+            });
+        }
+
+        return result;
+    }
+
+    private async Task<Dictionary<string, (string Id, string Name)>> ResolveAuditMembersAsync(
+        List<AuditLog> logs,
+        CancellationToken ct)
+    {
+        static (string Type, string Id)? Split(string? entity)
+        {
+            var parts = entity?.Split(':', 2);
+            return parts is { Length: 2 } && parts[1].Length > 0 ? (parts[0], parts[1]) : null;
+        }
+
+        List<string> IdsOf(string type) => logs
+            .Select(l => Split(l.Entity))
+            .Where(e => e?.Type == type)
+            .Select(e => e!.Value.Id)
+            .Distinct()
+            .ToList();
+
+        var bookingIds = IdsOf("Booking");
+        var rentalIds = IdsOf("EquipmentRental");
+        var subscriptionIds = IdsOf("Subscription");
+        var refundIds = IdsOf("RefundRequest");
+        var memberActionUserIds = logs
+            .Where(l => l.Action is nameof(StaffActivityActionType.MemberStatusUpdated)
+                or nameof(StaffActivityActionType.MemberDeactivated))
+            .Select(l => Split(l.Entity))
+            .Where(e => e?.Type == "User")
+            .Select(e => e!.Value.Id)
+            .Distinct()
+            .ToList();
+
+        var memberByEntity = new Dictionary<(string Type, string Id), string>();
+        if (bookingIds.Count > 0)
+        {
+            foreach (var b in await _db.Bookings.AsNoTracking().Where(b => bookingIds.Contains(b.Id))
+                         .Select(b => new { b.Id, b.MemberId }).ToListAsync(ct))
+            {
+                memberByEntity[("Booking", b.Id)] = b.MemberId;
+            }
+        }
+
+        if (rentalIds.Count > 0)
+        {
+            foreach (var r in await _db.EquipmentRentals.AsNoTracking().Where(r => rentalIds.Contains(r.Id))
+                         .Select(r => new { r.Id, r.MemberId }).ToListAsync(ct))
+            {
+                memberByEntity[("EquipmentRental", r.Id)] = r.MemberId;
+            }
+        }
+
+        if (subscriptionIds.Count > 0)
+        {
+            foreach (var s in await _db.Subscriptions.AsNoTracking().Where(s => subscriptionIds.Contains(s.Id))
+                         .Select(s => new { s.Id, s.UserId }).ToListAsync(ct))
+            {
+                memberByEntity[("Subscription", s.Id)] = s.UserId;
+            }
+        }
+
+        if (refundIds.Count > 0)
+        {
+            foreach (var r in await _db.RefundRequests.AsNoTracking().Where(r => refundIds.Contains(r.Id))
+                         .Select(r => new { r.Id, r.Invoice!.UserId }).ToListAsync(ct))
+            {
+                memberByEntity[("RefundRequest", r.Id)] = r.UserId;
+            }
+        }
+
+        foreach (var id in memberActionUserIds)
+        {
+            memberByEntity[("User", id)] = id;
+        }
+
+        var userIds = memberByEntity.Values.Distinct().ToList();
+        var names = userIds.Count == 0
+            ? new Dictionary<string, string>()
+            : await _db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
+                .Select(u => new { u.Id, u.FullName }).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+
+        var result = new Dictionary<string, (string Id, string Name)>();
+        foreach (var log in logs)
+        {
+            if (Split(log.Entity) is not { } entity ||
+                !memberByEntity.TryGetValue((entity.Type, entity.Id), out var userId))
+            {
+                continue;
+            }
+
+            if (entity.Type == "User" &&
+                log.Action is not (nameof(StaffActivityActionType.MemberStatusUpdated)
+                    or nameof(StaffActivityActionType.MemberDeactivated)))
+            {
+                continue;
+            }
+
+            result[log.Id] = (userId, names.TryGetValue(userId, out var name) ? name : "(unknown member)");
+        }
+
+        return result;
+    }
+
+    private static string FormatAuditReference(string? entity)
+    {
+        if (string.IsNullOrWhiteSpace(entity))
+        {
+            return "—";
+        }
+
+        var parts = entity.Split(':', 2);
+        var label = parts[0] switch
+        {
+            "Booking" => "Booking",
+            "EquipmentRental" => "Rental",
+            "InventoryItem" => "Inventory item",
+            "EquipmentCatalogEntry" => "Catalog item",
+            "MembershipPlan" => "Plan",
+            "RefundRequest" => "Refund",
+            "SystemSetting" => "Setting",
+            "FacilityBlockOut" => "Block-out",
+            var other => other
+        };
+        return parts.Length == 2 && parts[1].Length > 0 ? $"{label} #{parts[1]}" : label;
     }
 
     private static bool MatchesMemberQuery(string? query, string displayName, string? memberId)
