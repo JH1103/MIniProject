@@ -91,6 +91,18 @@ public class AdminController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> EditFacility(Facility model)
     {
+        // Empty hidden Id posts as null/"" ; NRT marks string Id as required, and EF cannot
+        // track a null PK. Normalize to "" and drop the spurious required error — prefixed
+        // ids are assigned when the entity is tracked / on SaveChanges.
+        model.Id ??= string.Empty;
+        if (string.IsNullOrEmpty(model.Id))
+        {
+            ModelState.Remove(nameof(model.Id));
+        }
+
+        model.Name = model.Name?.Trim() ?? string.Empty;
+        model.Description = model.Description?.Trim() ?? string.Empty;
+        model.ImageUrl = string.IsNullOrWhiteSpace(model.ImageUrl) ? null : model.ImageUrl.Trim();
         model.Category = model.Category?.Trim() ?? string.Empty;
         var categoryOptions = await GetFacilityCategoryOptionsAsync(model.Category);
         if (string.IsNullOrWhiteSpace(model.Category) ||
@@ -138,7 +150,7 @@ public class AdminController : Controller
 
             existing.Name = model.Name;
             existing.Category = model.Category;
-            existing.Description = model.Description;
+            existing.Description = model.Description ?? string.Empty;
             existing.ImageUrl = model.ImageUrl;
             existing.Capacity = model.Capacity;
             existing.HourlyRate = model.HourlyRate;
@@ -216,6 +228,12 @@ public class AdminController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> EditEquipment(EquipmentCatalogEntry model)
     {
+        model.Id ??= string.Empty;
+        if (string.IsNullOrEmpty(model.Id))
+        {
+            ModelState.Remove(nameof(model.Id));
+        }
+
         model.Name = model.Name?.Trim() ?? string.Empty;
         model.Description = string.IsNullOrWhiteSpace(model.Description) ? null : model.Description.Trim();
 
@@ -606,20 +624,27 @@ public class AdminController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> EditPlan(MembershipPlan model)
     {
-        if (!ModelState.IsValid)
+        model.Id ??= string.Empty;
+        if (string.IsNullOrEmpty(model.Id))
         {
-            return View(model);
+            ModelState.Remove(nameof(model.Id));
         }
+
+        model.Name = model.Name?.Trim() ?? string.Empty;
+        model.Description = model.Description?.Trim() ?? string.Empty;
 
         if (model.AnnualFee < 0 || model.DiscountPercent < 0 || model.DiscountPercent > 100)
         {
             ModelState.AddModelError(string.Empty, "Fee must be ≥ 0 and discount must be between 0 and 100.");
-            return View(model);
         }
 
         if (model.AdvanceBookingDays < 0 || model.MaxGuestsPerBooking < 0)
         {
             ModelState.AddModelError(string.Empty, "Advance booking days and guest limit cannot be negative.");
+        }
+
+        if (!ModelState.IsValid)
+        {
             return View(model);
         }
 
@@ -642,8 +667,8 @@ public class AdminController : Controller
                 return NotFound();
             }
 
-            existing.Name = model.Name.Trim();
-            existing.Description = model.Description?.Trim() ?? string.Empty;
+            existing.Name = model.Name;
+            existing.Description = model.Description ?? string.Empty;
             existing.AnnualFee = model.AnnualFee;
             existing.AdvanceBookingDays = model.AdvanceBookingDays;
             existing.MaxGuestsPerBooking = model.MaxGuestsPerBooking;

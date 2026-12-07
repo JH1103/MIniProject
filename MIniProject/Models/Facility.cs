@@ -5,6 +5,7 @@ namespace MIniProject.Models;
 
 public class Facility
 {
+    /// <summary>Prefixed id assigned on save. Left empty on create forms.</summary>
     [StringLength(16)]
     public string Id { get; set; } = string.Empty;
 
@@ -14,8 +15,9 @@ public class Facility
     [Required, StringLength(80)]
     public string Category { get; set; } = string.Empty;
 
+    /// <summary>Optional; blank form posts bind as null/empty and are stored as empty string.</summary>
     [StringLength(2000)]
-    public string Description { get; set; } = string.Empty;
+    public string? Description { get; set; }
 
     [StringLength(300)]
     public string? ImageUrl { get; set; }

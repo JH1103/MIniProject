@@ -5,14 +5,16 @@ namespace MIniProject.Models;
 
 public class MembershipPlan
 {
+    /// <summary>Prefixed id assigned on save. Left empty on create forms.</summary>
     [StringLength(16)]
     public string Id { get; set; } = string.Empty;
 
     [Required, StringLength(100)]
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>Optional; blank form posts bind as null/empty and are stored as empty string.</summary>
     [StringLength(1000)]
-    public string Description { get; set; } = string.Empty;
+    public string? Description { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
     public decimal AnnualFee { get; set; }

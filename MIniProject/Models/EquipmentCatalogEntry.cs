@@ -7,6 +7,7 @@ namespace MIniProject.Models;
 /// </summary>
 public class EquipmentCatalogEntry
 {
+    /// <summary>Prefixed id assigned on save. Left empty on create forms.</summary>
     [StringLength(16)]
     public string Id { get; set; } = string.Empty;
 
