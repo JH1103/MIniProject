@@ -4,13 +4,23 @@
     var categories = ViewBag.Categories as List<string> ?? new();
     var selected = ViewBag.SelectedCategory as string;
     var selectedMode = ViewBag.SelectedMode as string;
+    var isAdminViewer = User.IsInRole(AppRoles.Administrator);
 }
 
 <section class="section">
     <div class="container">
         <div class="section-head">
             <h2>Facilities</h2>
-            <p class="muted mb-0">Browse images, prices, capacity and operating hours for every bookable space.</p>
+            <p class="muted mb-0">
+                @if (isAdminViewer)
+                {
+                    <text>Browse images, prices, capacity, hours and inventory. Administrators can view facilities but cannot make bookings.</text>
+                }
+                else
+                {
+                    <text>Browse images, prices, capacity and operating hours for every bookable space.</text>
+                }
+            </p>
         </div>
 
         <div class="facility-filters mb-4">
@@ -76,22 +86,34 @@
                 @foreach (var facility in Model)
                 {
                     var isApproval = facility.BookingMode == BookingMode.ApprovalRequired;
-                    <a class="facility-tile" asp-action="Details" asp-route-id="@facility.Id">
-                        <div class="facility-tile__media">
-                            <img src="@(facility.ImageUrl ?? "/images/facility-ballroom.jpg")" alt="@facility.Name" />
-                            <span class="facility-tile__mode @(isApproval ? "is-approval" : "is-instant")">
-                                @(isApproval ? "Approval required" : "Instant")
-                            </span>
-                        </div>
-                        <div class="facility-tile__body">
-                            <h3 class="h5 mb-1">@facility.Name</h3>
-                            <p class="muted small mb-2">@facility.Description</p>
-                            <div class="facility-tile__meta">
-                                <span>@facility.OpenTime.ToString(@"hh\:mm") – @facility.CloseTime.ToString(@"hh\:mm")</span>
-                                <span>@(facility.HourlyRate == 0 ? "Included" : $"MYR {facility.HourlyRate:N2}/hr")</span>
+                    <article class="facility-tile">
+                        <a class="facility-tile__link" asp-action="Details" asp-route-id="@facility.Id">
+                            <div class="facility-tile__media">
+                                <img src="@(facility.ImageUrl ?? "/images/facility-ballroom.jpg")" alt="@facility.Name" />
+                                <span class="facility-tile__mode @(isApproval ? "is-approval" : "is-instant")">
+                                    @(isApproval ? "Approval required" : "Instant")
+                                </span>
                             </div>
+                            <div class="facility-tile__body">
+                                <h3 class="h5 mb-1">@facility.Name</h3>
+                                <p class="muted small mb-2">@facility.Description</p>
+                                <div class="facility-tile__meta">
+                                    <span>@facility.OpenTime.ToString(@"hh\:mm") – @facility.CloseTime.ToString(@"hh\:mm")</span>
+                                    <span>@(facility.HourlyRate == 0 ? "Included" : $"MYR {facility.HourlyRate:N2}/hr")</span>
+                                </div>
+                            </div>
+                        </a>
+                        <div class="facility-tile__cta">
+                            @if (isAdminViewer)
+                            {
+                                <a class="btn btn-sm btn-ghost" asp-action="Details" asp-route-id="@facility.Id">View details</a>
+                            }
+                            else
+                            {
+                                <a class="btn btn-sm btn-primary" asp-action="Details" asp-route-id="@facility.Id">Book now</a>
+                            }
                         </div>
-                    </a>
+                    </article>
                 }
             </div>
         }
