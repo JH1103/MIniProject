@@ -8,12 +8,21 @@
     var rateLabel = Model.HourlyRate == 0 ? "Member access" : $"RM {Model.HourlyRate:N0}/hr";
     var slotHours = Math.Max(1, Model.SlotDurationMinutes / 60.0);
     var slotLabel = slotHours % 1 == 0 ? $"{(int)slotHours} hr(s)" : $"{slotHours:0.#} hr(s)";
+    var isAdminViewer = User.IsInRole(AppRoles.Administrator);
 }
 
 <section class="section booking-flow">
     <div class="container">
+        @if (isAdminViewer)
+        {
+            <div class="alert alert-info flash mb-3" role="status">
+                Administrators can view facilities but cannot make bookings.
+                <a class="alert-link ms-1" asp-controller="Admin" asp-action="EditFacility" asp-route-id="@Model.Id">Manage in Admin</a>
+            </div>
+        }
+
         <div class="booking-step-label">
-            <span>Step 2: Choose date</span>
+            <span>@(isAdminViewer ? "Facility schedule" : "Step 2: Choose date")</span>
             <span>Current Date: @today.ToString("yyyy-MM-dd")</span>
         </div>
 
@@ -80,7 +89,16 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                 <div>
                     <h3 class="h5 mb-1">Availability calendar</h3>
-                    <p class="muted mb-0">Select an open slot to start a reservation for @day.ToString("dd MMM yyyy").</p>
+                    <p class="muted mb-0">
+                        @if (isAdminViewer)
+                        {
+                            <text>Read-only schedule for @day.ToString("dd MMM yyyy"). Booking controls are disabled for administrators.</text>
+                        }
+                        else
+                        {
+                            <text>Select an open slot to start a reservation for @day.ToString("dd MMM yyyy").</text>
+                        }
+                    </p>
                 </div>
             </div>
             <div class="slot-grid slot-grid--status">
@@ -88,14 +106,23 @@
                 {
                     if (slot.Available)
                     {
-                        <a class="slot is-available"
-                           asp-controller="Bookings" asp-action="Create"
-                           asp-route-facilityId="@Model.Id"
-                           asp-route-date="@day.ToString("yyyy-MM-dd")"
-                           asp-route-start="@slot.Start.ToString("HH:mm")"
-                           asp-route-end="@slot.End.ToString("HH:mm")">
-                            @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
-                        </a>
+                        if (isAdminViewer)
+                        {
+                            <div class="slot is-available" title="Available (view only)">
+                                @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                            </div>
+                        }
+                        else
+                        {
+                            <a class="slot is-available"
+                               asp-controller="Bookings" asp-action="Create"
+                               asp-route-facilityId="@Model.Id"
+                               asp-route-date="@day.ToString("yyyy-MM-dd")"
+                               asp-route-start="@slot.Start.ToString("HH:mm")"
+                               asp-route-end="@slot.End.ToString("HH:mm")">
+                                @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                            </a>
+                        }
                     }
                     else if (slot.State == "pending")
                     {
@@ -105,16 +132,25 @@
                     }
                     else if (slot.State == "booked")
                     {
-                        <form asp-controller="Bookings" asp-action="JoinWaitingList" method="post" class="slot is-booked">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="facilityId" value="@Model.Id" />
-                            <input type="hidden" name="date" value="@day.ToString("yyyy-MM-dd")" />
-                            <input type="hidden" name="start" value="@slot.Start.ToString("HH:mm")" />
-                            <input type="hidden" name="end" value="@slot.End.ToString("HH:mm")" />
-                            <button type="submit" class="btn btn-link p-0 text-decoration-none" style="color:inherit">
-                                @slot.Start.ToString("HH:mm") waitlist
-                            </button>
-                        </form>
+                        if (isAdminViewer)
+                        {
+                            <div class="slot is-booked" title="Booked (view only)">
+                                @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                            </div>
+                        }
+                        else
+                        {
+                            <form asp-controller="Bookings" asp-action="JoinWaitingList" method="post" class="slot is-booked">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="facilityId" value="@Model.Id" />
+                                <input type="hidden" name="date" value="@day.ToString("yyyy-MM-dd")" />
+                                <input type="hidden" name="start" value="@slot.Start.ToString("HH:mm")" />
+                                <input type="hidden" name="end" value="@slot.End.ToString("HH:mm")" />
+                                <button type="submit" class="btn btn-link p-0 text-decoration-none" style="color:inherit">
+                                    @slot.Start.ToString("HH:mm") waitlist
+                                </button>
+                            </form>
+                        }
                     }
                     else
                     {

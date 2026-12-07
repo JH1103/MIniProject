@@ -820,13 +820,26 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
 .facility-tile__mode.is-approval {
   background: rgba(176, 98, 36, 0.94);
 }
-.facility-tile__body { padding: 1.1rem 1.2rem 1.3rem; }
+.facility-tile__link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.facility-tile__link:hover {
+  color: inherit;
+}
+.facility-tile__body { padding: 1.1rem 1.2rem 0.5rem; }
 .facility-tile__meta {
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
   font-size: 0.9rem;
   color: var(--muted);
+}
+.facility-tile__cta {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 1.2rem 1.15rem;
 }
 
 .panel {

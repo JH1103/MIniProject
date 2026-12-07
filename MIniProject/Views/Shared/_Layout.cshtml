@@ -67,8 +67,12 @@
             <nav class="site-drawer site-drawer--desktop" id="siteDrawerDesktop" aria-label="Primary">
                 <div class="site-drawer__panel">
                     <ul class="navbar-nav site-nav__links">
-                        @* Admin chrome: hide Facilities / Membership / My Dashboard / Staff dashboard *@
-                        @if (!(SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Administrator)))
+                        @* Admin: Facilities browse (view-only) + governance; hide Membership / My Dashboard *@
+                        @if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Administrator))
+                        {
+                            <li class="nav-item"><a class="nav-link" asp-controller="Facilities" asp-action="Index">Facilities</a></li>
+                        }
+                        else
                         {
                             @* Staff do not browse the public Facilities catalogue *@
                             @if (!(SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Staff)))
@@ -162,7 +166,11 @@
 
             <div class="site-drawer__section-label">Menu</div>
             <ul class="navbar-nav site-nav__links">
-                @if (!(SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Administrator)))
+                @if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Administrator))
+                {
+                    <li class="nav-item"><a class="nav-link" asp-controller="Facilities" asp-action="Index">Facilities</a></li>
+                }
+                else
                 {
                     @* Staff do not browse the public Facilities catalogue *@
                     @if (!(SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Staff)))

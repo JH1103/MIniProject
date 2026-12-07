@@ -29,10 +29,21 @@ public class BookingsController : Controller
         _userManager = userManager;
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpGet]
     public async Task<IActionResult> Create(string facilityId, DateTime? date, string? start, string? end)
     {
+        var adminBlock = RejectAdministratorBooking(facilityId, date);
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var facility = await _db.Facilities
             .Include(f => f.InventoryItems)
             .FirstOrDefaultAsync(f => f.Id == facilityId && f.IsActive);
@@ -97,10 +108,21 @@ public class BookingsController : Controller
         return View(model);
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(BookingCreateViewModel model)
     {
+        var adminBlock = RejectAdministratorBooking(model.FacilityId, model.Date);
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var facility = await _db.Facilities.FirstOrDefaultAsync(f => f.Id == model.FacilityId && f.IsActive);
         if (facility is null)
         {
@@ -373,10 +395,21 @@ public class BookingsController : Controller
         return RedirectToAction("Index", "Admin", new { tab = "bookings" });
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> JoinWaitingList(string facilityId, DateTime date, string start, string end)
     {
+        var adminBlock = RejectAdministratorBooking(facilityId, date);
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
         {
@@ -402,6 +435,31 @@ public class BookingsController : Controller
         await _db.SaveChangesAsync();
         TempData["Success"] = "You have been added to the waiting list for this slot.";
         return RedirectToAction("Details", "Facilities", new { id = facilityId, date = date.ToString("yyyy-MM-dd") });
+    }
+
+    /// <summary>
+    /// Administrators may browse facilities but must not create bookings or join waitlists.
+    /// Friendlier than AccessDenied: flash + redirect back to the facility details page.
+    /// Staff without Member role continue to hit Forbid() from the caller.
+    /// </summary>
+    private IActionResult? RejectAdministratorBooking(string? facilityId, DateTime? date)
+    {
+        if (!User.IsInRole(AppRoles.Administrator))
+        {
+            return null;
+        }
+
+        TempData["Error"] = "Administrators can view facilities but cannot make bookings.";
+        if (string.IsNullOrWhiteSpace(facilityId))
+        {
+            return RedirectToAction("Index", "Facilities");
+        }
+
+        return RedirectToAction("Details", "Facilities", new
+        {
+            id = facilityId,
+            date = (date ?? DateTime.Today).ToString("yyyy-MM-dd")
+        });
     }
 
 }
