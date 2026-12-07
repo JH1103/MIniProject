@@ -22,12 +22,18 @@ public class MembershipController : Controller
         _bookingService = bookingService;
     }
 
+    /// <summary>
+    /// Alias so /Membership and /Membership/Index reach the member-facing plans catalogue
+    /// (including Administrator browse).
+    /// </summary>
+    public Task<IActionResult> Index(bool change = false) => Plans(change);
+
     public async Task<IActionResult> Plans(bool change = false)
     {
         var plans = await _db.MembershipPlans.Where(p => p.IsActive).OrderBy(p => p.AnnualFee).ToListAsync();
         ViewBag.ChangeMode = change;
 
-        // Personal plan browsing/subscribe is for members only.
+        // Personal plan browsing/subscribe context is for members only (not Admin/Staff).
         if (User.Identity?.IsAuthenticated == true &&
             !User.IsInRole(AppRoles.Administrator) &&
             !User.IsInRole(AppRoles.Staff))
@@ -39,13 +45,24 @@ public class MembershipController : Controller
             }
         }
 
-        return View(plans);
+        return View("Plans", plans);
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpGet]
     public async Task<IActionResult> Subscribe(string planId)
     {
+        var adminBlock = RejectAdministratorMembership();
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var plan = await _db.MembershipPlans.FirstOrDefaultAsync(p => p.Id == planId && p.IsActive);
         if (plan is null)
         {
@@ -69,10 +86,21 @@ public class MembershipController : Controller
         return View(model);
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmSubscribe(SubscribeConfirmViewModel model)
     {
+        var adminBlock = RejectAdministratorMembership();
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var plan = await _db.MembershipPlans.FirstOrDefaultAsync(p => p.Id == model.PlanId && p.IsActive);
         if (plan is null)
         {
@@ -309,17 +337,29 @@ public class MembershipController : Controller
         return model;
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpGet]
     public async Task<IActionResult> Manage()
     {
+        var adminBlock = RejectAdministratorMembership();
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
         {
             return Challenge();
         }
 
-        if (User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Staff))
+        // Staff work accounts do not hold personal membership plans (unchanged).
+        if (User.IsInRole(AppRoles.Staff))
         {
             TempData["Error"] = "Staff and administrator work accounts do not hold personal membership plans.";
             return RedirectToAction("Index", "Home");
@@ -340,10 +380,21 @@ public class MembershipController : Controller
         });
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleAutoRenew(string id, bool autoRenew)
     {
+        var adminBlock = RejectAdministratorMembership();
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
         {
@@ -376,10 +427,21 @@ public class MembershipController : Controller
         return RedirectToAction(nameof(Manage));
     }
 
-    [Authorize(Roles = AppRoles.Member)]
+    [Authorize]
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Unsubscribe(string id)
     {
+        var adminBlock = RejectAdministratorMembership();
+        if (adminBlock is not null)
+        {
+            return adminBlock;
+        }
+
+        if (!User.IsInRole(AppRoles.Member))
+        {
+            return Forbid();
+        }
+
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
         {
@@ -451,5 +513,21 @@ public class MembershipController : Controller
             : "Membership cancelled.";
 
         return RedirectToAction(nameof(Manage));
+    }
+
+    /// <summary>
+    /// Administrators may browse membership plans but must not subscribe, change, or manage a personal plan.
+    /// Friendlier than AccessDenied: flash + redirect back to the plans catalogue.
+    /// Staff without Member role continue to hit Forbid() from the caller.
+    /// </summary>
+    private IActionResult? RejectAdministratorMembership()
+    {
+        if (!User.IsInRole(AppRoles.Administrator))
+        {
+            return null;
+        }
+
+        TempData["Error"] = "Administrators can view membership plans but cannot subscribe.";
+        return RedirectToAction(nameof(Plans));
     }
 }
