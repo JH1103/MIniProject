@@ -23,15 +23,19 @@ public static class DbSeeder
         await EnsurePrefixedIdSchemaAsync(db, logger);
         await db.Database.EnsureCreatedAsync();
         // Apply EF migrations (drops Announcements / VisitorPasses / BookingGuests on existing DBs).
-        await db.Database.MigrateAsync();
-        await DropRemovedFeatureTablesAsync(db);
-        await EnsureSubscriptionSchemaAsync(db);
-        await EnsureMemberCheckInTableAsync(db);
-        await EnsureClearanceSchemaAsync(db);
-        await EnsureEquipmentRentalTableAsync(db);
-        await EnsureEquipmentRentalPickupSchemaAsync(db);
-        await EnsureStaffActorAuditSchemaAsync(db);
-        await EnsureEquipmentCatalogTableAsync(db);
+        // Skip on non-SQL Server providers (e.g. throwaway SQLite verify) — migrations are SQL Server–oriented.
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.MigrateAsync();
+            await DropRemovedFeatureTablesAsync(db);
+            await EnsureSubscriptionSchemaAsync(db);
+            await EnsureMemberCheckInTableAsync(db);
+            await EnsureClearanceSchemaAsync(db);
+            await EnsureEquipmentRentalTableAsync(db);
+            await EnsureEquipmentRentalPickupSchemaAsync(db);
+            await EnsureStaffActorAuditSchemaAsync(db);
+            await EnsureEquipmentCatalogTableAsync(db);
+        }
 
         foreach (var role in AppRoles.All)
         {

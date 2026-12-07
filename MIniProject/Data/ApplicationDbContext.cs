@@ -233,6 +233,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<SystemSetting>()
             .HasIndex(s => s.Key)
             .IsUnique();
+
+        // CLR allows null for optional form fields; columns stay non-null (empty string).
+        builder.Entity<Facility>().Property(f => f.Description).IsRequired();
+        builder.Entity<MembershipPlan>().Property(p => p.Description).IsRequired();
     }
 
     private static void ConfigureStringKeys(ModelBuilder builder)

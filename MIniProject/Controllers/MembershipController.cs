@@ -265,7 +265,7 @@ public class MembershipController : Controller
         {
             PlanId = plan.Id,
             PlanName = plan.Name,
-            Description = plan.Description,
+            Description = plan.Description ?? string.Empty,
             AnnualFee = plan.AnnualFee,
             AdvanceBookingDays = plan.AdvanceBookingDays,
             MaxGuestsPerBooking = plan.MaxGuestsPerBooking,
