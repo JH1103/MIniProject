@@ -842,6 +842,29 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   background: var(--panel-tint-bg);
 }
 
+.error-page__code {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: clamp(2.5rem, 6vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1;
+  margin: 0 0 0.75rem;
+  letter-spacing: 0.02em;
+  color: var(--text-accent);
+}
+.error-page h2 {
+  margin-bottom: 0.65rem;
+}
+.error-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: center;
+  margin-top: 1.35rem;
+}
+[data-theme="dark"] .error-page__code {
+  color: var(--text-accent-strong);
+}
+
 .stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));

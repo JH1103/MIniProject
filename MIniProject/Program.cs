@@ -6,8 +6,25 @@ using MIniProject.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? "Server=(localdb)\\mssqllocaldb;Database=KotaPermaiClubhouse;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
+var databaseProvider = builder.Configuration["Database:Provider"]
+    ?? Environment.GetEnvironmentVariable("DATABASE_PROVIDER");
+var useSqlite = string.Equals(databaseProvider, "Sqlite", StringComparison.OrdinalIgnoreCase)
+    || connectionString.Contains("Data Source=", StringComparison.OrdinalIgnoreCase)
+    || connectionString.Contains("Filename=", StringComparison.OrdinalIgnoreCase);
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    if (useSqlite)
+    {
+        options.UseSqlite(connectionString);
+    }
+    else
+    {
+        options.UseSqlServer(connectionString);
+    }
+});
 
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole>(options =>
@@ -64,11 +81,36 @@ LogEmailOptions(app);
 
 await DbSeeder.SeedAsync(app.Services);
 
-if (!app.Environment.IsDevelopment())
+// Development keeps the detailed exception page for unhandled 500s.
+// Friendly status pages (404 etc.) still apply in Development via status-code re-execute.
+if (app.Environment.IsDevelopment())
+{
+    app.UseDeveloperExceptionPage();
+}
+else
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
+
+// Re-execute blank 404/403/401/etc. into the in-layout Error view.
+app.UseStatusCodePagesWithReExecute("/Home/Error", "?statusCode={0}");
+
+// Disable status-code re-execute for /api and static-file paths (keep raw status).
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path.Value ?? string.Empty;
+    if (path.StartsWith("/api", StringComparison.OrdinalIgnoreCase) || Path.HasExtension(path))
+    {
+        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IStatusCodePagesFeature>();
+        if (feature is not null)
+        {
+            feature.Enabled = false;
+        }
+    }
+
+    await next();
+});
 
 app.UseHttpsRedirection();
 app.UseRouting();
