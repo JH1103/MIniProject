@@ -18,7 +18,7 @@
         </div>
         <form asp-action="Create" method="post" class="panel" id="rentalCreateForm">
             @Html.AntiForgeryToken()
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <div asp-validation-summary="All" class="text-danger mb-3"></div>
             <div class="row g-3">
                 <div class="col-12">
                     <label asp-for="BookingId" class="form-label">Linked booking <span class="text-danger">*</span></label>
@@ -101,12 +101,13 @@
                                     <label class="form-label" for="Lines_@(i)__Quantity">Qty</label>
                                     <input name="Lines[@i].Quantity"
                                            id="Lines_@(i)__Quantity"
-                                           class="form-control"
+                                           class="form-control qty-line-input"
                                            type="number"
                                            min="1"
                                            max="50"
                                            value="@lines[i].Quantity" />
                                     @Html.ValidationMessage($"Lines[{i}].Quantity", new { @class = "text-danger" })
+                                    <div class="form-text qty-line-hint"></div>
                                 </div>
                                 <div class="col-md-2">
                                     <button type="button"
@@ -150,11 +151,12 @@
             <label class="form-label" for="Lines___INDEX____Quantity">Qty</label>
             <input name="Lines[__INDEX__].Quantity"
                    id="Lines___INDEX____Quantity"
-                   class="form-control"
+                   class="form-control qty-line-input"
                    type="number"
                    min="1"
                    max="50"
                    value="1" />
+            <div class="form-text qty-line-hint"></div>
         </div>
         <div class="col-md-2">
             <button type="button" class="btn btn-ghost w-100 remove-rental-line" aria-label="Remove line">Remove</button>
@@ -268,6 +270,40 @@
         });
     }
 
+    function catalogQty(itemId) {
+        const item = catalog.find(i => String(i.Id) === String(itemId));
+        return item ? item.Quantity : 50;
+    }
+
+    function refreshLineStockHints() {
+        const rows = [...linesRoot.querySelectorAll('.rental-line')];
+        const claimed = {};
+        rows.forEach(row => {
+            const select = row.querySelector('.equipment-line-select');
+            const qtyInput = row.querySelector('.qty-line-input');
+            const hint = row.querySelector('.qty-line-hint');
+            if (!select || !qtyInput) return;
+            const id = select.value;
+            const base = catalogQty(id);
+            const already = claimed[id] || 0;
+            const available = Math.max(0, base - already);
+            const requested = Number(qtyInput.value) || 0;
+            qtyInput.max = String(Math.max(1, available > 0 ? available : 1));
+            if (hint) {
+                const name = (catalog.find(i => String(i.Id) === String(id)) || {}).Name || 'units';
+                hint.textContent = available < 1
+                    ? `Only 0 ${name} available.`
+                    : `Up to ${available} ${name} available.`;
+            }
+            if (id && requested > available) {
+                qtyInput.setCustomValidity(`Only ${available} available, you requested ${requested}`);
+            } else {
+                qtyInput.setCustomValidity('');
+            }
+            if (id) claimed[id] = already + Math.max(0, requested);
+        });
+    }
+
     function reindexLines() {
         const rows = [...linesRoot.querySelectorAll('.rental-line')];
         rows.forEach((row, index) => {
@@ -284,6 +320,7 @@
             const removeBtn = row.querySelector('.remove-rental-line');
             if (removeBtn) removeBtn.disabled = rows.length <= 1;
         });
+        refreshLineStockHints();
     }
 
     function addLine(preferId) {
@@ -329,6 +366,14 @@
             const row = btn.closest('.rental-line');
             if (row) row.remove();
             reindexLines();
+        });
+        linesRoot.addEventListener('change', (e) => {
+            if (e.target.closest('.equipment-line-select') || e.target.closest('.qty-line-input')) {
+                refreshLineStockHints();
+            }
+        });
+        linesRoot.addEventListener('input', (e) => {
+            if (e.target.closest('.qty-line-input')) refreshLineStockHints();
         });
     }
 

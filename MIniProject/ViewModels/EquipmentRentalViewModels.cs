@@ -26,6 +26,12 @@ public class EquipmentRentalFormViewModel
     [Range(1, 50)]
     public int Quantity { get; set; } = 1;
 
+    /// <summary>
+    /// Units this rental currently holds in inventory (for edit stock hints).
+    /// Not the posted requested qty — used so client max mirrors server restore-before-check.
+    /// </summary>
+    public int StockBaselineQuantity { get; set; }
+
     /// <summary>Create form: one rental line per equipment type + quantity.</summary>
     public List<EquipmentRentalLineViewModel> Lines { get; set; } = [];
 
