@@ -1,52 +1,71 @@
 @model EquipmentRentalFormViewModel
+@using System.Text.Json
 @{
     ViewData["Title"] = "Update equipment rental";
+    var catalogJson = JsonSerializer.Serialize(Model.EquipmentCatalog);
+    // Edit restores this rental's reserved stock before the server check; mirror that for max.
+    var baseline = Model.StockBaselineQuantity > 0 ? Model.StockBaselineQuantity : Model.Quantity;
+    var currentItem = Model.EquipmentCatalog.FirstOrDefault(i => i.Id == Model.InventoryItemId);
+    var clientMax = currentItem is null
+        ? 50
+        : Math.Min(50, currentItem.Quantity + baseline);
 }
 
 <section class="section">
     <div class="container" style="max-width:720px">
         <div class="section-head">
             <h2>Update rental #@Model.Id</h2>
-            <p class="muted mb-0">Adjust quantity, schedule or notes. Stock is recalculated automatically.</p>
+            <p class="muted mb-0">Adjust equipment or quantity. Date and time follow the linked booking — change them on Update Booking.</p>
         </div>
-        <form asp-action="Edit" method="post" class="panel">
+        <form asp-action="Edit" method="post" class="panel" id="rentalEditForm">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="Id" />
-            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+            <input type="hidden" asp-for="StockBaselineQuantity" />
+            <div asp-validation-summary="All" class="text-danger mb-3"></div>
             <div class="row g-3">
                 <div class="col-12">
                     <label asp-for="InventoryItemId" class="form-label"></label>
-                    <select asp-for="InventoryItemId" class="form-select" asp-items="Model.EquipmentOptions"></select>
+                    <select asp-for="InventoryItemId" class="form-select" asp-items="Model.EquipmentOptions" id="editInventoryItem"></select>
+                    <span asp-validation-for="InventoryItemId" class="text-danger"></span>
                 </div>
                 <div class="col-md-4">
                     <label asp-for="Quantity" class="form-label"></label>
-                    <input asp-for="Quantity" class="form-control" />
+                    <input asp-for="Quantity" class="form-control" type="number" min="1" max="@clientMax" id="editQuantity" />
+                    <span asp-validation-for="Quantity" class="text-danger"></span>
+                    <div class="form-text" id="editQtyHint">Available stock is checked when you save.</div>
                 </div>
                 <div class="col-md-4">
-                    <label asp-for="StartDate" class="form-label"></label>
-                    <input asp-for="StartDate" type="date" class="form-control" />
+                    <label class="form-label">Start date</label>
+                    <input asp-for="StartDate" type="date" class="form-control schedule-field is-schedule-locked" readonly tabindex="-1" aria-readonly="true" />
                 </div>
                 <div class="col-md-4">
-                    <label asp-for="StartTime" class="form-label"></label>
-                    <input asp-for="StartTime" class="form-control" />
+                    <label class="form-label">Start time</label>
+                    <input asp-for="StartTime" class="form-control schedule-field is-schedule-locked" readonly tabindex="-1" aria-readonly="true" />
                 </div>
                 <div class="col-md-4">
-                    <label asp-for="DueDate" class="form-label"></label>
-                    <input asp-for="DueDate" type="date" class="form-control" />
+                    <label class="form-label">Due date</label>
+                    <input asp-for="DueDate" type="date" class="form-control schedule-field is-schedule-locked" readonly tabindex="-1" aria-readonly="true" />
                 </div>
                 <div class="col-md-4">
-                    <label asp-for="DueTime" class="form-label"></label>
-                    <input asp-for="DueTime" class="form-control" />
+                    <label class="form-label">Due time</label>
+                    <input asp-for="DueTime" class="form-control schedule-field is-schedule-locked" readonly tabindex="-1" aria-readonly="true" />
+                </div>
+                <div class="col-12">
+                    <p class="form-text mb-0">
+                        Booked schedule is read-only here. To change date or time, open the linked booking’s Update Booking page.
+                    </p>
                 </div>
                 <div class="col-md-4">
                     <label asp-for="BookingId" class="form-label">Linked booking</label>
                     <select asp-for="BookingId" class="form-select" asp-items="Model.BookingOptions"></select>
+                    <span asp-validation-for="BookingId" class="text-danger"></span>
                 </div>
                 @if (User.IsInRole(AppRoles.Staff) || User.IsInRole(AppRoles.Administrator))
                 {
                     <div class="col-md-4">
                         <label asp-for="Status" class="form-label"></label>
                         <select asp-for="Status" class="form-select" asp-items="Html.GetEnumSelectList<EquipmentRentalStatus>()"></select>
+                        <span asp-validation-for="Status" class="text-danger"></span>
                     </div>
                 }
                 <div class="col-12">
@@ -65,3 +84,54 @@
         </form>
     </div>
 </section>
+
+@section Scripts {
+<script>
+(() => {
+    const catalog = @Html.Raw(catalogJson);
+    const currentQty = @(Model.StockBaselineQuantity > 0 ? Model.StockBaselineQuantity : Model.Quantity);
+    const currentItemId = @Html.Raw(JsonSerializer.Serialize(Model.InventoryItemId));
+    const itemSelect = document.getElementById('editInventoryItem');
+    const qtyInput = document.getElementById('editQuantity');
+    const hint = document.getElementById('editQtyHint');
+    const scheduleFields = [...document.querySelectorAll('.schedule-field')];
+
+    scheduleFields.forEach(el => {
+        const block = (e) => { e.preventDefault(); el.blur(); };
+        el.addEventListener('mousedown', block);
+        el.addEventListener('click', block);
+        el.addEventListener('keydown', block);
+        el.addEventListener('focus', () => el.blur());
+    });
+
+    function availableFor(itemId) {
+        const item = catalog.find(i => String(i.Id) === String(itemId));
+        if (!item) return 50;
+        // Server restores this rental's qty before checking; mirror that for the hint.
+        const restored = String(itemId) === String(currentItemId) ? currentQty : 0;
+        return Math.min(50, item.Quantity + restored);
+    }
+
+    function refreshQtyHint() {
+        if (!itemSelect || !qtyInput) return;
+        const available = availableFor(itemSelect.value);
+        qtyInput.max = String(Math.max(1, available));
+        if (hint) {
+            hint.textContent = available < 1
+                ? 'No units currently available for this equipment.'
+                : `Up to ${available} available (stock is re-checked on save).`;
+        }
+        const requested = Number(qtyInput.value) || 0;
+        if (requested > available) {
+            qtyInput.setCustomValidity(`Only ${available} available, you requested ${requested}`);
+        } else {
+            qtyInput.setCustomValidity('');
+        }
+    }
+
+    if (itemSelect) itemSelect.addEventListener('change', refreshQtyHint);
+    if (qtyInput) qtyInput.addEventListener('input', refreshQtyHint);
+    refreshQtyHint();
+})();
+</script>
+}

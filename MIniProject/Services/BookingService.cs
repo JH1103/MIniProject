@@ -182,20 +182,45 @@ public class BookingService
         var facilityAmount = Math.Max(0, baseAmount - discount);
 
         // Resolve equipment up front so invoice/booking totals include full-price rental fees
-        // before any zero-amount auto-confirm path runs.
+        // before any zero-amount auto-confirm path runs. Booking wizard rents 1 unit per selected item.
         var equipmentIdList = (selectedEquipmentIds ?? Enumerable.Empty<string>())
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Distinct()
             .ToList();
-        List<InventoryItem> equipmentItems = equipmentIdList.Count == 0
-            ? []
-            : await _db.InventoryItems
-                .Where(i =>
-                    equipmentIdList.Contains(i.Id) &&
-                    i.FacilityId == facilityId &&
-                    i.Condition != InventoryCondition.Retired &&
-                    i.Quantity >= 1)
+        List<InventoryItem> equipmentItems = [];
+        if (equipmentIdList.Count > 0)
+        {
+            var candidates = await _db.InventoryItems
+                .Where(i => equipmentIdList.Contains(i.Id))
                 .ToListAsync(ct);
+            var byId = candidates.ToDictionary(i => i.Id);
+            var stockErrors = new List<string>();
+
+            foreach (var id in equipmentIdList)
+            {
+                if (!byId.TryGetValue(id, out var item) ||
+                    item.FacilityId != facilityId ||
+                    item.Condition == InventoryCondition.Retired)
+                {
+                    stockErrors.Add("One or more selected equipment items are not available for this facility.");
+                    continue;
+                }
+
+                // Inventory.Quantity already reflects other active/reserved rentals.
+                if (item.Quantity < 1)
+                {
+                    stockErrors.Add($"Only {item.Quantity} {item.Name} available, you requested 1");
+                    continue;
+                }
+
+                equipmentItems.Add(item);
+            }
+
+            if (stockErrors.Count > 0)
+            {
+                return (false, string.Join(" ", stockErrors.Distinct()), null, null);
+            }
+        }
 
         decimal equipmentTotal = 0m;
         foreach (var _ in equipmentItems)

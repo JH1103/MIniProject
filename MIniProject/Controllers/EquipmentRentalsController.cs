@@ -232,8 +232,9 @@ public class EquipmentRentalsController : Controller
             var available = remainingStock[item.Id];
             if (line.Quantity > available)
             {
+                // Inventory.Quantity already reflects other active/reserved rentals.
                 ModelState.AddModelError($"{prefix}.{nameof(line.Quantity)}",
-                    $"Only {available} unit(s) available for {item.Name}.");
+                    InsufficientStockMessage(item.Name, available, line.Quantity));
                 continue;
             }
 
@@ -333,16 +334,14 @@ public class EquipmentRentalsController : Controller
             Id = rental.Id,
             InventoryItemId = rental.InventoryItemId,
             Quantity = rental.Quantity,
-            StartDate = rental.StartUtc.ToLocalTime().Date,
-            StartTime = rental.StartUtc.ToLocalTime().ToString("HH:mm"),
-            DueDate = rental.DueUtc.ToLocalTime().Date,
-            DueTime = rental.DueUtc.ToLocalTime().ToString("HH:mm"),
+            StockBaselineQuantity = rental.Quantity,
             BookingId = rental.BookingId,
             Notes = rental.Notes,
             Status = rental.Status
         };
+        ApplyExistingRentalSchedule(model, rental);
 
-        return View(await BuildFormAsync(rental.MemberId, model));
+        return View(await BuildEditFormAsync(rental.MemberId, model));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -378,6 +377,14 @@ public class EquipmentRentalsController : Controller
             return RedirectToAction(nameof(Details), new { id = rental.Id });
         }
 
+        // Schedule is owned by the linked booking (Update Booking). Never trust posted date/time.
+        ModelState.Remove(nameof(model.StartDate));
+        ModelState.Remove(nameof(model.StartTime));
+        ModelState.Remove(nameof(model.DueDate));
+        ModelState.Remove(nameof(model.DueTime));
+        ApplyExistingRentalSchedule(model, rental);
+        model.StockBaselineQuantity = rental.Quantity;
+
         if (string.IsNullOrWhiteSpace(model.InventoryItemId))
         {
             ModelState.AddModelError(nameof(model.InventoryItemId), "Select equipment.");
@@ -390,7 +397,7 @@ public class EquipmentRentalsController : Controller
 
         if (!ModelState.IsValid)
         {
-            return View(await BuildFormAsync(rental.MemberId, model));
+            return View(await BuildEditFormAsync(rental.MemberId, model));
         }
 
         // Restore previous stock, then apply new quantity against current item
@@ -408,13 +415,25 @@ public class EquipmentRentalsController : Controller
         if (item is null || item.Condition == InventoryCondition.Retired)
         {
             ModelState.AddModelError(nameof(model.InventoryItemId), "Selected equipment is not available.");
-            return View(await BuildFormAsync(rental.MemberId, model));
+            return View(await BuildEditFormAsync(rental.MemberId, model));
         }
 
+        // After restoring this rental's reservation, remaining stock must cover the new qty.
         if (model.Quantity > item.Quantity)
         {
-            ModelState.AddModelError(nameof(model.Quantity), $"Only {item.Quantity} unit(s) available.");
-            return View(await BuildFormAsync(rental.MemberId, model));
+            var message = InsufficientStockMessage(item.Name, item.Quantity, model.Quantity);
+            ModelState.AddModelError(nameof(model.Quantity), message);
+            // Put reserved stock back for a consistent redisplay of available qty.
+            if (rental.InventoryItem is not null &&
+                rental.InventoryItemId == item.Id &&
+                rental.Status is EquipmentRentalStatus.Active
+                    or EquipmentRentalStatus.Rented
+                    or EquipmentRentalStatus.NotReturned)
+            {
+                rental.InventoryItem.Quantity -= rental.Quantity;
+            }
+
+            return View(await BuildEditFormAsync(rental.MemberId, model));
         }
 
         // Cannot reactivate or keep Active when linking to a cancelled booking.
@@ -425,13 +444,13 @@ public class EquipmentRentalsController : Controller
             if (linked is null)
             {
                 ModelState.AddModelError(nameof(model.BookingId), "Linked booking was not found.");
-                return View(await BuildFormAsync(rental.MemberId, model));
+                return View(await BuildEditFormAsync(rental.MemberId, model));
             }
 
             if (linked.Status == BookingStatus.Cancelled)
             {
                 ModelState.AddModelError(nameof(model.BookingId), "Cannot link a rental to a cancelled booking.");
-                return View(await BuildFormAsync(rental.MemberId, model));
+                return View(await BuildEditFormAsync(rental.MemberId, model));
             }
         }
 
@@ -440,6 +459,7 @@ public class EquipmentRentalsController : Controller
         var previousBookingId = rental.BookingId;
         rental.InventoryItemId = item.Id;
         rental.Quantity = model.Quantity;
+        // Keep original rental schedule (ignore any posted/tampered date-time values).
         rental.StartUtc = startUtc;
         rental.DueUtc = dueUtc;
         rental.BookingId = model.BookingId;
@@ -466,7 +486,7 @@ public class EquipmentRentalsController : Controller
                 await IsLinkedBookingCancelledAsync(rental))
             {
                 ModelState.AddModelError(nameof(model.Status), "Rentals linked to cancelled bookings cannot be active or rented.");
-                return View(await BuildFormAsync(rental.MemberId, model));
+                return View(await BuildEditFormAsync(rental.MemberId, model));
             }
 
             // Confirming pickup via status override requires payment, same as MarkPickedUp.
@@ -475,7 +495,7 @@ public class EquipmentRentalsController : Controller
                 await IsPickupBlockedForUnpaidAsync(rental))
             {
                 ModelState.AddModelError(nameof(model.Status), PickupBlockedUnpaidMessage);
-                return View(await BuildFormAsync(rental.MemberId, model));
+                return View(await BuildEditFormAsync(rental.MemberId, model));
             }
 
             if (model.Status == EquipmentRentalStatus.Rented && rental.PickedUpAt is null)
@@ -1293,6 +1313,32 @@ public class EquipmentRentalsController : Controller
         model.DueTime = endLocal.ToString("HH:mm");
         model.ScheduleLocked = true;
     }
+
+    /// <summary>
+    /// Edit pages never accept client schedule changes — keep the rental's stored window
+    /// (booking updates propagate via <see cref="BookingService.UpdateBookingAsync"/>).
+    /// </summary>
+    private static void ApplyExistingRentalSchedule(EquipmentRentalFormViewModel model, EquipmentRental rental)
+    {
+        var startLocal = rental.StartUtc.ToLocalTime();
+        var dueLocal = rental.DueUtc.ToLocalTime();
+        model.StartDate = startLocal.Date;
+        model.StartTime = startLocal.ToString("HH:mm");
+        model.DueDate = dueLocal.Date;
+        model.DueTime = dueLocal.ToString("HH:mm");
+        model.ScheduleLocked = true;
+    }
+
+    private async Task<EquipmentRentalFormViewModel> BuildEditFormAsync(
+        string memberId,
+        EquipmentRentalFormViewModel model)
+    {
+        model.ScheduleLocked = true;
+        return await BuildFormAsync(memberId, model);
+    }
+
+    private static string InsufficientStockMessage(string itemName, int available, int requested) =>
+        $"Only {available} {itemName} available, you requested {requested}";
 
     private static string BuildEquipmentGuidance(string facilityName, IEnumerable<string> equipmentNames)
     {
