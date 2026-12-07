@@ -107,7 +107,11 @@
                                     </td>
                                     <td class="text-nowrap">
                                         <a class="btn btn-sm btn-ghost" asp-action="EditEquipment" asp-route-id="@equipment.Id">Edit</a>
-                                        <form asp-action="DeleteEquipment" method="post" class="d-inline" onsubmit="return confirm('Delete or deactivate this equipment catalog item?');">
+                                        <form asp-action="DeleteEquipment" method="post" class="d-inline"
+                                              data-confirm
+                                              data-confirm-title="Delete equipment?"
+                                              data-confirm-message="Delete or deactivate equipment “@equipment.Name”? This cannot be undone."
+                                              data-confirm-label="Delete">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@equipment.Id" />
                                             <button class="btn btn-sm btn-ghost admin-danger" type="submit">Delete</button>
@@ -144,7 +148,11 @@
                             <div class="admin-facility-card__actions">
                                 @if (facility.Status != FacilityStatus.Maintenance)
                                 {
-                                    <form asp-action="SetFacilityStatus" method="post">
+                                    <form asp-action="SetFacilityStatus" method="post"
+                                          data-confirm
+                                          data-confirm-title="Set maintenance?"
+                                          data-confirm-message="Put facility “@facility.Name” into maintenance? Members will not be able to book it."
+                                          data-confirm-label="Set maintenance">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@facility.Id" />
                                         <input type="hidden" name="status" value="@FacilityStatus.Maintenance" />
@@ -161,7 +169,11 @@
                                     </form>
                                 }
                                 <a class="btn btn-sm btn-ghost" asp-action="EditFacility" asp-route-id="@facility.Id">Edit facility</a>
-                                <form asp-action="DeleteFacility" method="post" class="d-inline" onsubmit="return confirm('Delete this facility?');">
+                                <form asp-action="DeleteFacility" method="post" class="d-inline"
+                                      data-confirm
+                                      data-confirm-title="Delete facility?"
+                                      data-confirm-message="Delete facility “@facility.Name”? Facilities with upcoming bookings will be deactivated instead. This cannot be undone."
+                                      data-confirm-label="Delete">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@facility.Id" />
                                     <button class="btn btn-sm btn-ghost admin-danger" type="submit">Delete</button>
@@ -249,7 +261,11 @@
                                 </td>
                                 <td class="text-nowrap">
                                     <a class="btn btn-sm btn-ghost" asp-action="EditPlan" asp-route-id="@plan.Id">Edit</a>
-                                    <form asp-action="DeletePlan" method="post" class="d-inline" onsubmit="return confirm('Delete or deactivate this membership plan?');">
+                                    <form asp-action="DeletePlan" method="post" class="d-inline"
+                                          data-confirm
+                                          data-confirm-title="Delete plan?"
+                                          data-confirm-message="Delete or deactivate membership plan “@plan.Name”? This cannot be undone."
+                                          data-confirm-label="Delete">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@plan.Id" />
                                         <button class="btn btn-sm btn-ghost admin-danger" type="submit">Delete</button>
@@ -308,7 +324,11 @@
                                 <td class="text-nowrap">
                                     @if (sub.CancelledAt is null && sub.Status == MembershipStatus.Active && sub.EndDate >= DateTime.UtcNow.Date)
                                     {
-                                        <form asp-action="CancelSubscription" method="post" class="d-inline" onsubmit="return confirm('Cancel this subscription?');">
+                                        <form asp-action="CancelSubscription" method="post" class="d-inline"
+                                              data-confirm
+                                              data-confirm-title="Cancel subscription?"
+                                              data-confirm-message="Cancel subscription for @(sub.User?.FullName ?? "member") (@(sub.MembershipPlan?.Name ?? "plan"))? Auto-renewal stops; access continues until @sub.EndDate.ToString("dd MMM yyyy")."
+                                              data-confirm-label="Cancel subscription">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@sub.Id" />
                                             <button class="btn btn-sm btn-ghost" type="submit">Cancel</button>
@@ -316,7 +336,11 @@
                                     }
                                     else
                                     {
-                                        <form asp-action="DeleteSubscription" method="post" class="d-inline" onsubmit="return confirm('Delete this invalid/inactive subscription record?');">
+                                        <form asp-action="DeleteSubscription" method="post" class="d-inline"
+                                              data-confirm
+                                              data-confirm-title="Delete subscription?"
+                                              data-confirm-message="Delete invalid/inactive subscription @sub.Id for @(sub.User?.FullName ?? "member")? This cannot be undone."
+                                              data-confirm-label="Delete">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@sub.Id" />
                                             <button class="btn btn-sm btn-ghost admin-danger" type="submit">Delete</button>
@@ -344,7 +368,11 @@
                                 <td><span class="badge-soft">@member.MembershipStatus</span></td>
                                 <td class="text-nowrap">
                                     <a class="btn btn-sm btn-ghost" asp-action="EditMember" asp-route-id="@member.Id">Edit</a>
-                                    <form asp-action="DeleteMember" method="post" class="d-inline" onsubmit="return confirm('Deactivate this member account?');">
+                                    <form asp-action="DeleteMember" method="post" class="d-inline"
+                                          data-confirm
+                                          data-confirm-title="Deactivate member?"
+                                          data-confirm-message="Deactivate and lock member “@member.FullName”? They will not be able to sign in."
+                                          data-confirm-label="Deactivate">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="id" value="@member.Id" />
                                         <button class="btn btn-sm btn-ghost admin-danger" type="submit">Deactivate</button>
@@ -377,7 +405,11 @@
                                     <a class="btn btn-sm btn-ghost" asp-controller="Bookings" asp-action="Details" asp-route-id="@booking.Id">View</a>
                                     @if (booking.Status == BookingStatus.Cancelled)
                                     {
-                                        <form asp-controller="Bookings" asp-action="Delete" method="post" class="d-inline" onsubmit="return confirm('Hard-delete this cancelled booking?');">
+                                        <form asp-controller="Bookings" asp-action="Delete" method="post" class="d-inline"
+                                              data-confirm
+                                              data-confirm-title="Delete booking?"
+                                              data-confirm-message="Hard-delete cancelled booking @booking.Id? This cannot be undone."
+                                              data-confirm-label="Delete">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@booking.Id" />
                                             <button class="btn btn-sm btn-ghost admin-danger" type="submit">Delete</button>
@@ -445,7 +477,11 @@
                                                 <input type="hidden" name="approve" value="true" />
                                                 <button class="btn btn-sm btn-primary" type="submit">Approve</button>
                                             </form>
-                                            <form asp-action="ProcessRefund" method="post">
+                                            <form asp-action="ProcessRefund" method="post"
+                                                  data-confirm
+                                                  data-confirm-title="Reject refund?"
+                                                  data-confirm-message="Reject refund for invoice @(refund.Invoice?.InvoiceNumber ?? refund.Id) (MYR @refund.Amount.ToString("N2"))? This cannot be undone."
+                                                  data-confirm-label="Reject refund">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@refund.Id" />
                                                 <input type="hidden" name="approve" value="false" />

@@ -99,7 +99,11 @@
                                     @if (EquipmentRentalLifecycle.CanCancel(rental.Status))
                                     {
                                         <text> · </text>
-                                        <form asp-action="Cancel" method="post" class="d-inline" onsubmit="return confirm('Cancel this awaiting-pickup rental?');">
+                                        <form asp-action="Cancel" method="post" class="d-inline"
+                                              data-confirm
+                                              data-confirm-title="Cancel rental?"
+                                              data-confirm-message="Cancel rental @rental.Id (@(rental.InventoryItem?.Name ?? "equipment"))? Stock will be restored. This cannot be undone."
+                                              data-confirm-label="Cancel rental">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@rental.Id" />
                                             <button class="btn btn-link p-0 align-baseline" type="submit">Cancel</button>

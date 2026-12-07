@@ -95,7 +95,11 @@
         </form>
         @if (!string.IsNullOrEmpty(Model.Id))
         {
-            <form asp-action="DeleteFacility" method="post" class="mt-2" onsubmit="return confirm('Delete this facility? Facilities with upcoming bookings will be deactivated instead.');">
+            <form asp-action="DeleteFacility" method="post" class="mt-2"
+                  data-confirm
+                  data-confirm-title="Delete facility?"
+                  data-confirm-message="Delete facility “@Model.Name”? Facilities with upcoming bookings will be deactivated instead. This cannot be undone."
+                  data-confirm-label="Delete facility">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@Model.Id" />
                 <button class="btn btn-ghost admin-danger" type="submit">Delete facility</button>
@@ -201,7 +205,11 @@
                                                 <button class="btn btn-sm btn-ghost" type="submit">Save</button>
                                             </div>
                                         </form>
-                                        <form asp-action="DeleteInventory" method="post" class="px-2 pb-2" onsubmit="return confirm('Delete this inventory item?');">
+                                        <form asp-action="DeleteInventory" method="post" class="px-2 pb-2"
+                                              data-confirm
+                                              data-confirm-title="Delete inventory?"
+                                              data-confirm-message="Delete inventory item “@item.Name”? This cannot be undone."
+                                              data-confirm-label="Delete">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@item.Id" />
                                             <button class="btn btn-sm btn-ghost admin-danger" type="submit">Delete</button>

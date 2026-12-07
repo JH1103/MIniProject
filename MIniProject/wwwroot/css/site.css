@@ -2660,3 +2660,72 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
     font-size: 12pt;
   }
 }
+
+/* Shared destructive confirmation dialog (light + dark via theme tokens) */
+.kp-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+.kp-confirm[hidden] {
+  display: none !important;
+}
+.kp-confirm__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 18, 14, 0.52);
+  backdrop-filter: blur(2px);
+}
+.kp-confirm__dialog {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 26rem);
+  padding: 1.35rem 1.4rem 1.2rem;
+  border-radius: calc(var(--radius) - 4px);
+  border: 1px solid var(--card-line);
+  background: var(--surface-solid);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  outline: none;
+}
+.kp-confirm__title {
+  margin: 0 0 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.kp-confirm__message {
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.kp-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+.kp-confirm__confirm {
+  background: var(--danger) !important;
+  border-color: var(--danger) !important;
+  color: #fff !important;
+}
+.kp-confirm__confirm:hover,
+.kp-confirm__confirm:focus-visible {
+  filter: brightness(0.94);
+  color: #fff !important;
+}
+[data-theme="dark"] .kp-confirm__backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+[data-theme="dark"] .kp-confirm__confirm {
+  color: #1a120f !important;
+}
+body.kp-confirm-open {
+  overflow: hidden;
+}

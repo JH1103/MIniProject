@@ -76,7 +76,11 @@
                 @if (User.IsInRole(AppRoles.Member) && Model.Status is BookingStatus.Pending or BookingStatus.AwaitingPayment or BookingStatus.Confirmed)
                 {
                     <a class="btn btn-ghost" asp-action="Edit" asp-route-id="@Model.Id">Update booking</a>
-                    <form asp-action="Cancel" method="post">
+                    <form asp-action="Cancel" method="post"
+                          data-confirm
+                          data-confirm-title="Cancel booking?"
+                          data-confirm-message="Cancel booking @Model.Id? This cannot be undone. Paid bookings may generate a refund per club policy."
+                          data-confirm-label="Cancel booking">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.Id" />
                         <input type="hidden" name="reason" value="Cancelled by user" />
@@ -85,7 +89,11 @@
                 }
                 else if (Model.Status is BookingStatus.Pending or BookingStatus.AwaitingPayment or BookingStatus.Confirmed)
                 {
-                    <form asp-action="Cancel" method="post">
+                    <form asp-action="Cancel" method="post"
+                          data-confirm
+                          data-confirm-title="Cancel booking?"
+                          data-confirm-message="Cancel booking @Model.Id? This cannot be undone. Paid bookings may generate a refund per club policy."
+                          data-confirm-label="Cancel booking">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.Id" />
                         <input type="hidden" name="reason" value="Cancelled by clubhouse" />
@@ -94,7 +102,11 @@
                 }
                 @if (User.IsInRole(AppRoles.Administrator) && Model.Status == BookingStatus.Cancelled)
                 {
-                    <form asp-action="Delete" method="post" onsubmit="return confirm('Hard-delete this cancelled booking?');">
+                    <form asp-action="Delete" method="post"
+                          data-confirm
+                          data-confirm-title="Delete booking?"
+                          data-confirm-message="Hard-delete cancelled booking @Model.Id? This cannot be undone."
+                          data-confirm-label="Delete booking">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.Id" />
                         <button class="btn btn-ghost admin-danger" type="submit">Delete booking</button>
