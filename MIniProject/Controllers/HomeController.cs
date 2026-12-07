@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -130,9 +132,179 @@ public class HomeController : Controller
 
     public IActionResult Privacy() => View();
 
+    /// <summary>
+    /// Friendly in-layout page for exception handler and status-code re-execute (404/403/401/500).
+    /// Keeps AccessDeniedPath (/Account/AccessDenied) for authorization redirects.
+    /// </summary>
+    [AllowAnonymous]
+    [IgnoreAntiforgeryToken]
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    public IActionResult Error()
+    public IActionResult Error(int? statusCode = null)
     {
-        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+        var code = statusCode ?? HttpContext.Response.StatusCode;
+        if (code < 400)
+        {
+            code = 500;
+        }
+
+        var reExecute = HttpContext.Features.Get<IStatusCodeReExecuteFeature>();
+        var originalPath = reExecute?.OriginalPath;
+
+        var model = BuildErrorViewModel(code, originalPath);
+        Response.StatusCode = code;
+        return View(model);
+    }
+
+    private ErrorViewModel BuildErrorViewModel(int statusCode, string? originalPath)
+    {
+        var model = new ErrorViewModel
+        {
+            StatusCode = statusCode,
+            // Request id is useful for unexpected failures; skip the noisy trace on expected 404/401/403.
+            RequestId = statusCode >= 500
+                ? (Activity.Current?.Id ?? HttpContext.TraceIdentifier)
+                : null,
+            HomeController = "Home",
+            HomeAction = "Index",
+            HomeLabel = "Back home"
+        };
+
+        switch (statusCode)
+        {
+            case 401:
+                model.Title = "Sign in required";
+                model.Message = "You need to sign in to view that page.";
+                model.HomeController = "Account";
+                model.HomeAction = "Login";
+                model.HomeLabel = "Sign in";
+                break;
+            case 403:
+                model.Title = "Access denied";
+                model.Message = "Your account does not have permission for that page.";
+                break;
+            case 404:
+                model.Title = "Page not found";
+                model.Message = BuildNotFoundMessage(originalPath);
+                ApplyNotFoundHomeLink(model, originalPath);
+                break;
+            case 400:
+                model.Title = "Invalid request";
+                model.Message = "That request could not be understood. Please go back and try again.";
+                break;
+            default:
+                model.Title = "Something went wrong";
+                model.Message = "An unexpected error occurred while processing your request.";
+                break;
+        }
+
+        return model;
+    }
+
+    private static string BuildNotFoundMessage(string? originalPath)
+    {
+        if (string.IsNullOrWhiteSpace(originalPath))
+        {
+            return "The page or record you are looking for was not found.";
+        }
+
+        var segments = originalPath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (segments.Length == 0)
+        {
+            return "The page or record you are looking for was not found.";
+        }
+
+        var controller = segments[0];
+        var action = segments.Length > 1 ? segments[1] : null;
+        var id = segments.Length > 2 ? segments[2] : null;
+
+        // Prefer a specific record message when the URL looks like Controller/Action/Id.
+        if (!string.IsNullOrWhiteSpace(id) &&
+            !string.IsNullOrWhiteSpace(action) &&
+            IsLikelyRecordAction(action))
+        {
+            var resource = DescribeResource(controller, action);
+            if (resource is not null)
+            {
+                return $"{resource} {id} was not found.";
+            }
+        }
+
+        return "The page or record you are looking for was not found.";
+    }
+
+    private static void ApplyNotFoundHomeLink(ErrorViewModel model, string? originalPath)
+    {
+        if (string.IsNullOrWhiteSpace(originalPath))
+        {
+            return;
+        }
+
+        var controller = originalPath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        switch (controller?.ToLowerInvariant())
+        {
+            case "facilities":
+                model.HomeController = "Facilities";
+                model.HomeAction = "Index";
+                model.HomeLabel = "Browse facilities";
+                break;
+            case "equipmentrentals":
+                model.HomeController = "EquipmentRentals";
+                model.HomeAction = "Index";
+                model.HomeLabel = "Equipment rentals";
+                break;
+            case "payments":
+                model.HomeController = "Payments";
+                model.HomeAction = "History";
+                model.HomeLabel = "Payment history";
+                break;
+            case "membership":
+                model.HomeController = "Membership";
+                model.HomeAction = "Plans";
+                model.HomeLabel = "Membership plans";
+                break;
+            case "admin":
+                model.HomeController = "Admin";
+                model.HomeAction = "Index";
+                model.HomeLabel = "Admin home";
+                break;
+        }
+    }
+
+    private static bool IsLikelyRecordAction(string action) =>
+        action.Equals("Details", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("Edit", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("Delete", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("Receipt", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("RefundReceipt", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("Invoice", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("Pay", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("PayCard", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("PayEWallet", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("EditMember", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("EditFacility", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("EditEquipment", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("EditPlan", StringComparison.OrdinalIgnoreCase) ||
+        action.Equals("Subscribe", StringComparison.OrdinalIgnoreCase);
+
+    private static string? DescribeResource(string controller, string action)
+    {
+        return (controller.ToLowerInvariant(), action.ToLowerInvariant()) switch
+        {
+            ("bookings", _) => "Booking",
+            ("facilities", _) => "Facility",
+            ("equipmentrentals", _) => "Equipment rental",
+            ("payments", "receipt") => "Receipt",
+            ("payments", "refundreceipt") => "Refund receipt",
+            ("payments", _) => "Payment",
+            ("membership", _) => "Membership record",
+            ("admin", "editmember") => "Member",
+            ("admin", "editfacility") => "Facility",
+            ("admin", "editequipment") => "Equipment",
+            ("admin", "editplan") => "Membership plan",
+            ("admin", _) => "Record",
+            ("member", _) => "Member record",
+            ("staff", _) => "Staff record",
+            _ => null
+        };
     }
 }
