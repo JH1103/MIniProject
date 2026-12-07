@@ -54,7 +54,11 @@
                             </button>
                         </form>
 
-                        <form asp-action="Unsubscribe" method="post" onsubmit="return confirm('Unsubscribe from this membership? Auto-renewal will stop and access ends on the expiry date.');">
+                        <form asp-action="Unsubscribe" method="post"
+                              data-confirm
+                              data-confirm-title="Unsubscribe?"
+                              data-confirm-message="Unsubscribe from @sub.MembershipPlan.Name? Auto-renewal will stop and access ends on @sub.EndDate.ToString("dd MMM yyyy")."
+                              data-confirm-label="Unsubscribe">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@sub.Id" />
                             <button class="btn btn-ghost" type="submit" style="border-color:rgba(155,59,47,.35);color:var(--danger)">Unsubscribe</button>
