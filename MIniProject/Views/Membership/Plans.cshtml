@@ -6,6 +6,7 @@
     var currentSub = ViewBag.CurrentSubscription as Subscription;
     var currentPlanId = currentSub?.MembershipPlanId;
     var currentPlanName = currentSub?.MembershipPlan?.Name;
+    var isAdminViewer = User.IsInRole(AppRoles.Administrator);
 
     string TierClass(int index) => index switch
     {
@@ -26,8 +27,16 @@
 
 <section class="section">
     <div class="container">
+        @if (isAdminViewer)
+        {
+            <div class="alert alert-info flash mb-3" role="status">
+                Administrators can view membership plans but cannot subscribe.
+                <a class="alert-link ms-1" asp-controller="Admin" asp-action="Index" asp-route-tab="membership">Manage plans in Admin</a>
+            </div>
+        }
+
         <div class="section-head">
-            @if (changeMode)
+            @if (changeMode && !isAdminViewer)
             {
                 <h2>Change membership plan</h2>
                 <p class="muted mb-0">
@@ -45,7 +54,16 @@
             else
             {
                 <h2>Membership plans</h2>
-                <p class="muted mb-0">Choose a tier for advance booking limits, guest allowances and facility discounts.</p>
+                <p class="muted mb-0">
+                    @if (isAdminViewer)
+                    {
+                        <text>Browse fees, discounts, advance booking days and guest allowances. Administrators can view membership plans but cannot subscribe.</text>
+                    }
+                    else
+                    {
+                        <text>Choose a tier for advance booking limits, guest allowances and facility discounts.</text>
+                    }
+                </p>
             }
         </div>
 
@@ -69,7 +87,11 @@
                             <li>Up to @plan.MaxGuestsPerBooking guests per booking</li>
                             <li>@plan.DiscountPercent% facility discount</li>
                         </ul>
-                        @if (User.IsInRole(AppRoles.Administrator) || User.IsInRole(AppRoles.Staff))
+                        @if (isAdminViewer)
+                        {
+                            <button class="btn btn-ghost" type="button" disabled>View only</button>
+                        }
+                        else if (User.IsInRole(AppRoles.Staff))
                         {
                             <button class="btn btn-ghost" type="button" disabled>Staff/Admin accounts cannot subscribe</button>
                         }

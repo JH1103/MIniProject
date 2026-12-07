@@ -67,10 +67,11 @@
             <nav class="site-drawer site-drawer--desktop" id="siteDrawerDesktop" aria-label="Primary">
                 <div class="site-drawer__panel">
                     <ul class="navbar-nav site-nav__links">
-                        @* Admin: Facilities browse (view-only) + governance; hide Membership / My Dashboard *@
+                        @* Admin: Facilities + Membership browse (view-only) + governance; hide My Dashboard *@
                         @if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Administrator))
                         {
                             <li class="nav-item"><a class="nav-link" asp-controller="Facilities" asp-action="Index">Facilities</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-controller="Membership" asp-action="Plans">Membership</a></li>
                         }
                         else
                         {
@@ -169,6 +170,7 @@
                 @if (SignInManager.IsSignedIn(User) && User.IsInRole(AppRoles.Administrator))
                 {
                     <li class="nav-item"><a class="nav-link" asp-controller="Facilities" asp-action="Index">Facilities</a></li>
+                    <li class="nav-item"><a class="nav-link" asp-controller="Membership" asp-action="Plans">Membership</a></li>
                 }
                 else
                 {
