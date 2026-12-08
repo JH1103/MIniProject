@@ -204,7 +204,7 @@ public class BookingsController : Controller
 
         var booking = await _db.Bookings
             .Include(b => b.Facility)
-            .Include(b => b.Invoice)
+            .Include(b => b.Invoice)!.ThenInclude(i => i!.Refunds)
             .Include(b => b.EquipmentRentals).ThenInclude(r => r.InventoryItem)
             .FirstOrDefaultAsync(b => b.Id == id);
 
@@ -230,6 +230,7 @@ public class BookingsController : Controller
                 .LoadAsync();
         }
 
+        ViewBag.CancelConfirmMessage = await BuildCancelConfirmMessageAsync(booking, byClubhouse: isStaff);
         return View(booking);
     }
 
@@ -349,8 +350,21 @@ public class BookingsController : Controller
         }
 
         var byClubhouse = User.IsInRole(AppRoles.Staff) || User.IsInRole(AppRoles.Administrator);
-        var (ok, error) = await _paymentService.RequestRefundAsync(id, user.Id, reason ?? "Member cancellation", byClubhouse);
-        TempData[ok ? "Success" : "Error"] = ok ? "Booking cancelled." : error;
+        var result = await _paymentService.RequestRefundAsync(
+            id,
+            user.Id,
+            reason ?? "Member cancellation",
+            byClubhouse);
+
+        if (!result.Ok)
+        {
+            TempData["Error"] = result.Error;
+        }
+        else
+        {
+            TempData["Success"] = BuildCancelSuccessMessage(result);
+        }
+
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -460,6 +474,51 @@ public class BookingsController : Controller
             id = facilityId,
             date = (date ?? DateTime.Today).ToString("yyyy-MM-dd")
         });
+    }
+
+    private static string BuildCancelSuccessMessage(CancelBookingResult result)
+    {
+        if (result.InvoiceWasPaid && result.RefundAmount > 0)
+        {
+            return result.RefundStatus is RefundStatus.Pending
+                ? $"Booking cancelled. Refund of MYR {result.RefundAmount:N2} is pending admin approval."
+                : $"Booking cancelled. Refund of MYR {result.RefundAmount:N2} is queued for admin approval.";
+        }
+
+        if (result.InvoiceWasPaid && result.NoRefundWithinHours is int hours)
+        {
+            return $"Booking cancelled. No refund applies (cancelled within {hours} hours of start).";
+        }
+
+        return "Booking cancelled.";
+    }
+
+    private async Task<string> BuildCancelConfirmMessageAsync(Booking booking, bool byClubhouse)
+    {
+        var baseText = $"Cancel booking {booking.Id}? This cannot be undone.";
+
+        if (booking.Invoice is null ||
+            booking.Invoice.Status is InvoiceStatus.Unpaid or InvoiceStatus.Overdue or InvoiceStatus.Cancelled)
+        {
+            return $"{baseText} No payment was made, so no refund is due.";
+        }
+
+        if (booking.Invoice.Status != InvoiceStatus.Paid)
+        {
+            return $"{baseText} Paid bookings may generate a refund per club policy.";
+        }
+
+        var settings = await _db.SystemSettings.ToListAsync();
+        var amount = _paymentService.CalculateRefundAmount(booking, settings, byClubhouse);
+        if (amount > 0)
+        {
+            return byClubhouse
+                ? $"{baseText} A refund of MYR {amount:N2} will be queued for admin approval."
+                : $"{baseText} A refund of MYR {amount:N2} will be requested (pending admin approval).";
+        }
+
+        var halfHours = int.Parse(settings.FirstOrDefault(s => s.Key == "RefundHalfHours")?.Value ?? "24");
+        return $"{baseText} No refund applies (cancelled within {halfHours} hours of start).";
     }
 
 }

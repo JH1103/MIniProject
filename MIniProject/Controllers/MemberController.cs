@@ -64,6 +64,12 @@ public class MemberController : Controller
                 .Where(i => i.UserId == user.Id)
                 .OrderByDescending(i => i.IssuedAt)
                 .Take(8)
+                .ToListAsync(),
+            RecentRefunds = await _db.RefundRequests
+                .Include(r => r.Invoice)
+                .Where(r => r.Invoice != null && r.Invoice.UserId == user.Id)
+                .OrderByDescending(r => r.ProcessedAt ?? r.RequestedAt)
+                .Take(5)
                 .ToListAsync()
         };
 

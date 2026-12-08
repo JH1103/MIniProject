@@ -135,7 +135,41 @@
                     {
                         <div class="d-flex justify-content-between gap-2 py-2 border-bottom">
                             <span>@invoice.InvoiceNumber</span>
-                            <span>MYR @invoice.Amount.ToString("N2") · @invoice.Status</span>
+                            <span>
+                                MYR @invoice.Amount.ToString("N2") · @invoice.Status
+                                @if (invoice.Status is InvoiceStatus.Refunded or InvoiceStatus.PartiallyRefunded or InvoiceStatus.Paid)
+                                {
+                                    <a class="ms-1 small" asp-controller="Payments" asp-action="Receipt" asp-route-id="@invoice.Id">Receipt</a>
+                                }
+                            </span>
+                        </div>
+                    }
+                    @if (Model.RecentRefunds.Any())
+                    {
+                        <div class="mt-3">
+                            <h4 class="h6 mb-2">Refunds</h4>
+                            @foreach (var refund in Model.RecentRefunds)
+                            {
+                                <div class="d-flex justify-content-between gap-2 py-2 border-bottom">
+                                    <span>
+                                        @if (refund.Status == RefundStatus.Completed)
+                                        {
+                                            <text>Refund of MYR @refund.Amount.ToString("N2") completed</text>
+                                        }
+                                        else
+                                        {
+                                            <text>MYR @refund.Amount.ToString("N2") · @PaymentService.FormatRefundStatus(refund.Status)</text>
+                                        }
+                                        <div class="small muted">@(refund.Invoice?.InvoiceNumber ?? refund.Id)</div>
+                                    </span>
+                                    <span>
+                                        @if (refund.Status == RefundStatus.Completed)
+                                        {
+                                            <a class="small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">Receipt</a>
+                                        }
+                                    </span>
+                                </div>
+                            }
                         </div>
                     }
                 </div>
