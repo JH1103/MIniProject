@@ -16,6 +16,10 @@
             }
         </div>
 
+        <div class="admin-search-empty panel mb-3" data-page-search-empty hidden role="status">
+            <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+        </div>
+        <div data-page-search-scope>
         <div class="stat-row mb-4">
             <div class="stat">
                 <span class="muted">Unpaid invoices</span>
@@ -51,7 +55,7 @@
                         <tbody>
                         @foreach (var invoice in Model.UnpaidInvoices)
                         {
-                            <tr>
+                            <tr data-page-search-item data-page-search-text="@invoice.Id @invoice.InvoiceNumber @invoice.Description @invoice.Status">
                                 <td>
                                     <code>@invoice.Id</code>
                                     <div class="small muted">@invoice.InvoiceNumber</div>
@@ -96,7 +100,7 @@
                         <tbody>
                         @foreach (var item in Model.Timeline)
                         {
-                            <tr>
+                            <tr data-page-search-item data-page-search-text="@item.Type @item.Title @item.Detail @item.Status @item.InvoiceId @item.RefundId">
                                 <td>@item.When.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
                                 <td>
                                     @if (item.Type == "Refund")
@@ -147,6 +151,7 @@
                     </table>
                 </div>
             }
+        </div>
         </div>
     </div>
 </section>

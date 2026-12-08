@@ -14,6 +14,13 @@
     var onReports = string.Equals(routeController, "Reports", StringComparison.OrdinalIgnoreCase);
     var activityAuditActive = onReports && string.Equals(routeAction, "StaffActivity", StringComparison.OrdinalIgnoreCase);
     var reportsIndexActive = onReports && string.Equals(routeAction, "Index", StringComparison.OrdinalIgnoreCase);
+    var hideLayoutPageSearch = ViewData["HideLayoutPageSearch"] as bool? == true
+        || string.Equals(routeController, "Account", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(routeAction, "Error", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(routeAction, "Privacy", StringComparison.OrdinalIgnoreCase);
+    var showLayoutPageSearch = !hideLayoutPageSearch
+        && SignInManager.IsSignedIn(User)
+        && (User.IsInRole(AppRoles.Member) || User.IsInRole(AppRoles.Staff) || User.IsInRole(AppRoles.Administrator));
 }
 <!DOCTYPE html>
 <html lang="en" data-theme="light" data-bs-theme="light">
@@ -265,6 +272,15 @@
         <div class="container mt-3"><div class="alert alert-danger flash">@error</div></div>
     }
 
+    @if (showLayoutPageSearch)
+    {
+        <div class="page-search-strip">
+            <div class="container page-search-strip__inner">
+                <partial name="_PageSearchBar" />
+            </div>
+        </div>
+    }
+
     <main>
         @RenderBody()
     </main>
@@ -297,6 +313,10 @@
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/confirm-dialog.js" asp-append-version="true"></script>
+    @if (showLayoutPageSearch)
+    {
+        <script src="~/js/page-search.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

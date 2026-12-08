@@ -95,7 +95,10 @@
             }
             else
             {
-                <div class="table-responsive">
+                <div class="admin-search-empty panel mb-3" data-page-search-empty hidden role="status">
+                    <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+                </div>
+                <div class="table-responsive" data-page-search-scope>
                     <table class="table mb-0">
                         <thead>
                             <tr>
@@ -110,7 +113,7 @@
                         <tbody>
                         @foreach (var row in Model.Rows)
                         {
-                            <tr>
+                            <tr data-page-search-item data-page-search-text="@row.StaffName @row.StaffUserId @row.MemberName @row.Reference @row.ActionType @row.Detail">
                                 <td>@row.OccurredAtUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
                                 <td>
                                     <div>@row.StaffName</div>

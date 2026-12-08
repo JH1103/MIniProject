@@ -199,15 +199,60 @@
     });
   }
 
+  var MAX_LEN = 80;
+
+  function validateQuery(raw) {
+    var trimmed = (raw || '').trim();
+    if (!trimmed) return { ok: true, query: '', error: null };
+    if (trimmed.length > MAX_LEN) {
+      return {
+        ok: false,
+        query: trimmed,
+        error: 'Invalid search: query is too long (max ' + MAX_LEN + ' characters).'
+      };
+    }
+    if (!/[A-Za-z0-9]/.test(trimmed)) {
+      return {
+        ok: false,
+        query: trimmed,
+        error: 'Invalid search: enter letters, numbers, or an ID like B0001.'
+      };
+    }
+    return { ok: true, query: trimmed, error: null };
+  }
+
   function applyAll() {
-    var query = ((input && input.value) || '').trim().toLowerCase();
-    var rawQuery = (input && input.value) || '';
+    var rawValue = (input && input.value) || '';
+    var validation = validateQuery(rawValue);
+    var query = validation.ok ? validation.query.toLowerCase() : validation.query.toLowerCase();
+    var rawQuery = validation.query;
     var filters = readFilters();
     var filterCount = activeFilterCount(filters);
     var items = getItems();
     var total = items.length;
     var visible = 0;
-    var hasConstraint = !!query || filterCount > 0;
+    var hasConstraint = !!rawQuery || filterCount > 0;
+
+    if (!validation.ok) {
+      items.forEach(function (item) { item.hidden = true; });
+      hideEmptyContainers(true);
+      syncSearchClear(rawQuery);
+      writeFilterCount(filterCount);
+      syncClearFilters(filterCount);
+      if (emptyEl) emptyEl.hidden = false;
+      if (emptyTextEl) emptyTextEl.textContent = validation.error;
+      setStatus(validation.error);
+      if (statusEl) {
+        statusEl.classList.add('page-search__status--error');
+        statusEl.setAttribute('role', 'alert');
+      }
+      return;
+    }
+
+    if (statusEl) {
+      statusEl.classList.remove('page-search__status--error');
+      statusEl.setAttribute('role', 'status');
+    }
 
     items.forEach(function (item) {
       var searchOk = !query || itemText(item).indexOf(query) !== -1;
@@ -218,7 +263,7 @@
     });
 
     hideEmptyContainers(hasConstraint);
-    syncSearchClear(query);
+    syncSearchClear(rawQuery);
     writeFilterCount(filterCount);
     syncClearFilters(filterCount);
 
@@ -231,11 +276,15 @@
     if (visible === 0) {
       if (emptyEl) emptyEl.hidden = false;
       var parts = [];
-      if (query) parts.push('\u201c' + rawQuery.trim() + '\u201d');
+      if (rawQuery) parts.push('\u201c' + rawQuery + '\u201d');
       if (filterCount) parts.push(filterCount === 1 ? '1 filter' : filterCount + ' filters');
-      var msg = 'No results for ' + parts.join(' and ') + '.';
+      var msg = 'No results found for ' + parts.join(' and ') + '.';
       if (emptyTextEl) emptyTextEl.textContent = msg;
       setStatus(msg);
+      if (statusEl) {
+        statusEl.classList.add('page-search__status--error');
+        statusEl.setAttribute('role', 'alert');
+      }
       return;
     }
 

@@ -43,7 +43,10 @@
             </div>
         }
 
-        <div class="panel">
+        <div class="panel" data-page-search-scope>
+            <div class="admin-search-empty panel panel--tint mb-3" data-page-search-empty hidden role="status">
+                <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+            </div>
             @if (!Model.Any())
             {
                 <p class="muted mb-0">No equipment rentals yet.</p>
@@ -67,7 +70,7 @@
                         <tbody>
                         @foreach (var rental in Model)
                         {
-                            <tr>
+                            <tr data-page-search-item data-page-search-text="@rental.Id @rental.Member?.FullName @rental.InventoryItem?.Name @rental.InventoryItem?.Facility?.Name @rental.Status">
                                 <td><code>@rental.Id</code></td>
                                 @if (isStaff)
                                 {

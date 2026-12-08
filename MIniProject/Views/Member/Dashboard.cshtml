@@ -31,7 +31,10 @@
             </p>
         </div>
 
-        <div class="row g-4">
+        <div class="admin-search-empty panel mb-3" data-page-search-empty hidden role="status">
+            <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+        </div>
+        <div class="row g-4" data-page-search-scope>
             <div class="col-lg-7">
                 <div class="panel">
                     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -50,7 +53,7 @@
                                 <tbody>
                                 @foreach (var booking in Model.UpcomingBookings)
                                 {
-                                    <tr>
+                                    <tr data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @booking.Status">
                                         <td><code>@booking.Id</code></td>
                                         <td>@booking.Facility?.Name</td>
                                         <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
@@ -80,7 +83,7 @@
                                 <tbody>
                                 @foreach (var booking in Model.BookingHistory)
                                 {
-                                    <tr>
+                                    <tr data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @booking.Status">
                                         <td><code>@booking.Id</code></td>
                                         <td>@booking.Facility?.Name</td>
                                         <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
@@ -109,7 +112,7 @@
                         <ul class="mb-0">
                             @foreach (var rental in Model.EquipmentRentals)
                             {
-                                <li class="mb-2">
+                                <li class="mb-2" data-page-search-item data-page-search-text="@rental.Id @rental.InventoryItem?.Name @rental.InventoryItem?.Facility?.Name @rental.Status @rental.BookingId">
                                     <code class="small">@rental.Id</code>
                                     <a asp-controller="EquipmentRentals" asp-action="Details" asp-route-id="@rental.Id">
                                         @(rental.InventoryItem?.Name ?? "Equipment") × @rental.Quantity
@@ -143,7 +146,7 @@
                     </div>
                     @foreach (var invoice in Model.Invoices.Take(5))
                     {
-                        <div class="d-flex justify-content-between gap-2 py-2 border-bottom">
+                        <div class="d-flex justify-content-between gap-2 py-2 border-bottom" data-page-search-item data-page-search-text="@invoice.Id @invoice.InvoiceNumber @invoice.Status @invoice.Description">
                             <span><code>@invoice.Id</code> · @invoice.InvoiceNumber</span>
                             <span>
                                 MYR @invoice.Amount.ToString("N2") · @invoice.Status
@@ -160,7 +163,7 @@
                             <h4 class="h6 mb-2">Refunds</h4>
                             @foreach (var refund in Model.RecentRefunds)
                             {
-                                <div class="d-flex justify-content-between gap-2 py-2 border-bottom">
+                                <div class="d-flex justify-content-between gap-2 py-2 border-bottom" data-page-search-item data-page-search-text="@refund.Id @refund.Amount @refund.Status @refund.Invoice?.InvoiceNumber">
                                     <span>
                                         @if (refund.Status == RefundStatus.Completed)
                                         {

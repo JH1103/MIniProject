@@ -1,5 +1,7 @@
 @{
     ViewData["Title"] = "Admin governance";
+    // Dedicated governance search + filters live in this page; skip the layout strip to avoid two bars.
+    ViewData["HideLayoutPageSearch"] = true;
     var stats = ViewBag.Stats as DashboardStats ?? new();
     var facilities = ViewBag.Facilities as List<Facility> ?? new();
     var equipmentCatalog = ViewBag.EquipmentCatalog as List<EquipmentCatalogEntry> ?? new();
@@ -121,7 +123,8 @@
                            placeholder="Search facilities, members, bookings..."
                            autocomplete="off"
                            enterkeyhint="search"
-                           spellcheck="false" />
+                           spellcheck="false"
+                           maxlength="80" />
                     <button type="button" class="admin-search__clear" data-admin-search-clear hidden aria-label="Clear search">
                         <span aria-hidden="true">&times;</span>
                     </button>
@@ -315,8 +318,8 @@
             </div>
         </div>
 
-        <div class="admin-search-empty panel" data-admin-search-empty hidden>
-            <p class="mb-0" data-admin-search-empty-text>No results.</p>
+        <div class="admin-search-empty panel" data-admin-search-empty hidden role="status">
+            <p class="mb-0 page-search__status--error" data-admin-search-empty-text>No results found.</p>
         </div>
 
         <div data-admin-search-scope>
