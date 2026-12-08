@@ -487,7 +487,7 @@ public class BookingsController : Controller
 
         if (result.InvoiceWasPaid && result.NoRefundWithinHours is int hours)
         {
-            return $"Booking cancelled. No refund applies (cancelled within {hours} hours of start).";
+            return $"Booking cancelled. No refund applies (booking starts in less than {hours} hours).";
         }
 
         return "Booking cancelled.";
@@ -509,6 +509,7 @@ public class BookingsController : Controller
         }
 
         var settings = await _db.SystemSettings.ToListAsync();
+        var policy = RefundPolicy.FromSettings(settings);
         var amount = _paymentService.CalculateRefundAmount(booking, settings, byClubhouse);
         if (amount > 0)
         {
@@ -517,8 +518,7 @@ public class BookingsController : Controller
                 : $"{baseText} A refund of MYR {amount:N2} will be requested (pending admin approval).";
         }
 
-        var halfHours = int.Parse(settings.FirstOrDefault(s => s.Key == "RefundHalfHours")?.Value ?? "24");
-        return $"{baseText} No refund applies (cancelled within {halfHours} hours of start).";
+        return $"{baseText} No refund applies (booking starts in less than {policy.LowHours} hours).";
     }
 
 }

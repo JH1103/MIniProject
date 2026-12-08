@@ -126,28 +126,28 @@ public class PaymentService
         return (true, null, emailWarning);
     }
 
+    /// <summary>
+    /// Member cancel refund for paid bookings (staff/admin cancels stay full amount):
+    /// &gt; high hours → high %; mid..high inclusive → mid %; low..&lt;mid → low %; &lt; low → 0%.
+    /// Defaults: &gt;48h 75%, 24–48h 50%, 4–&lt;24h 25%, &lt;4h 0%.
+    /// </summary>
     public decimal CalculateRefundAmount(Booking booking, IEnumerable<SystemSetting> settings, bool cancelledByClubhouse)
     {
         if (cancelledByClubhouse)
         {
+            // Staff/Admin cancel: full booking amount (unchanged; not tied to member tiers).
             return booking.Amount;
         }
 
-        var fullHours = int.Parse(settings.FirstOrDefault(s => s.Key == "RefundFullHours")?.Value ?? "48");
-        var halfHours = int.Parse(settings.FirstOrDefault(s => s.Key == "RefundHalfHours")?.Value ?? "24");
+        var policy = RefundPolicy.FromSettings(settings);
         var hoursUntil = (booking.StartUtc - DateTime.UtcNow).TotalHours;
-
-        if (hoursUntil >= fullHours)
+        var percent = policy.PercentForHoursUntil(hoursUntil);
+        if (percent <= 0)
         {
-            return booking.Amount;
+            return 0m;
         }
 
-        if (hoursUntil >= halfHours)
-        {
-            return Math.Round(booking.Amount * 0.5m, 2);
-        }
-
-        return 0m;
+        return Math.Round(booking.Amount * percent / 100m, 2);
     }
 
     public async Task<CancelBookingResult> RequestRefundAsync(
@@ -178,7 +178,7 @@ public class PaymentService
         }
 
         var settings = await _db.SystemSettings.ToListAsync(ct);
-        var halfHours = int.Parse(settings.FirstOrDefault(s => s.Key == "RefundHalfHours")?.Value ?? "24");
+        var policy = RefundPolicy.FromSettings(settings);
         var invoiceWasPaid = booking.Invoice?.Status == InvoiceStatus.Paid;
         var refundAmount = invoiceWasPaid
             ? CalculateRefundAmount(booking, settings, byClubhouse)
@@ -236,7 +236,7 @@ public class PaymentService
             InvoiceWasPaid = invoiceWasPaid,
             RefundAmount = refundAmount,
             RefundStatus = createdRefundStatus,
-            NoRefundWithinHours = invoiceWasPaid && refundAmount <= 0 ? halfHours : null
+            NoRefundWithinHours = invoiceWasPaid && refundAmount <= 0 ? policy.LowHours : null
         };
     }
 
@@ -247,6 +247,92 @@ public class PaymentService
         RefundStatus.Completed => "Completed",
         _ => status.ToString()
     };
+}
+
+/// <summary>
+/// Member cancel refund tiers from SystemSettings.
+/// Boundaries: &gt; HighHours → High%; MidHours..HighHours inclusive → Mid%;
+/// LowHours..&lt; MidHours → Low%; &lt; LowHours → 0%.
+/// </summary>
+public sealed class RefundPolicy
+{
+    public const string HighHoursKey = "RefundHighHours";
+    public const string MidHoursKey = "RefundMidHours";
+    public const string LowHoursKey = "RefundLowHours";
+    public const string HighPercentKey = "RefundHighPercent";
+    public const string MidPercentKey = "RefundMidPercent";
+    public const string LowPercentKey = "RefundLowPercent";
+
+    public const int DefaultHighHours = 48;
+    public const int DefaultMidHours = 24;
+    public const int DefaultLowHours = 4;
+    public const int DefaultHighPercent = 75;
+    public const int DefaultMidPercent = 50;
+    public const int DefaultLowPercent = 25;
+
+    public int HighHours { get; init; } = DefaultHighHours;
+    public int MidHours { get; init; } = DefaultMidHours;
+    public int LowHours { get; init; } = DefaultLowHours;
+    public int HighPercent { get; init; } = DefaultHighPercent;
+    public int MidPercent { get; init; } = DefaultMidPercent;
+    public int LowPercent { get; init; } = DefaultLowPercent;
+
+    public static readonly (string Key, string DefaultValue, string Label, string Description)[] SettingDefinitions =
+    [
+        (HighHoursKey, DefaultHighHours.ToString(), "High-tier hours", "More than this many hours before start → high % refund."),
+        (HighPercentKey, DefaultHighPercent.ToString(), "High-tier percent", "Refund percent when cancelling more than the high-tier hours before start (default 75)."),
+        (MidHoursKey, DefaultMidHours.ToString(), "Mid-tier hours", "From this many hours through the high-tier hours → mid % refund."),
+        (MidPercentKey, DefaultMidPercent.ToString(), "Mid-tier percent", "Refund percent for the mid window (default 50)."),
+        (LowHoursKey, DefaultLowHours.ToString(), "Low-tier hours", "From this many hours up to (but not including) mid-tier hours → low %; below this → 0%."),
+        (LowPercentKey, DefaultLowPercent.ToString(), "Low-tier percent", "Refund percent for the low window (default 25).")
+    ];
+
+    public static RefundPolicy FromSettings(IEnumerable<SystemSetting> settings)
+    {
+        var map = settings.ToDictionary(s => s.Key, s => s.Value, StringComparer.OrdinalIgnoreCase);
+        return new RefundPolicy
+        {
+            HighHours = ReadInt(map, HighHoursKey, DefaultHighHours),
+            MidHours = ReadInt(map, MidHoursKey, DefaultMidHours),
+            LowHours = ReadInt(map, LowHoursKey, DefaultLowHours),
+            HighPercent = ReadInt(map, HighPercentKey, DefaultHighPercent),
+            MidPercent = ReadInt(map, MidPercentKey, DefaultMidPercent),
+            LowPercent = ReadInt(map, LowPercentKey, DefaultLowPercent)
+        };
+    }
+
+    public int PercentForHoursUntil(double hoursUntil)
+    {
+        // > HighHours → High%; Mid..High inclusive → Mid%; Low..&lt;Mid → Low%; &lt;Low → 0.
+        if (hoursUntil > HighHours)
+        {
+            return HighPercent;
+        }
+
+        if (hoursUntil >= MidHours)
+        {
+            return MidPercent;
+        }
+
+        if (hoursUntil >= LowHours)
+        {
+            return LowPercent;
+        }
+
+        return 0;
+    }
+
+    public string SummaryText() =>
+        $"> {HighHours}h → {HighPercent}%; {MidHours}–{HighHours}h → {MidPercent}%; {LowHours}–<{MidHours}h → {LowPercent}%; <{LowHours}h → 0% (pending admin approval when > 0).";
+
+    public static string? LabelForKey(string key) =>
+        SettingDefinitions.FirstOrDefault(d => d.Key == key).Label;
+
+    public static string? DescriptionForKey(string key) =>
+        SettingDefinitions.FirstOrDefault(d => d.Key == key).Description;
+
+    private static int ReadInt(IReadOnlyDictionary<string, string> map, string key, int fallback) =>
+        map.TryGetValue(key, out var raw) && int.TryParse(raw, out var value) ? value : fallback;
 }
 
 /// <summary>Outcome of cancelling a booking (and optionally creating a refund request).</summary>

@@ -45,25 +45,12 @@ public static class DbSeeder
             }
         }
 
-        if (!await db.SystemSettings.AnyAsync())
+        await EnsureSystemSettingsAsync(db, ids);
+
+        var nameSetting = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == "ClubhouseName");
+        if (nameSetting is not null && nameSetting.Value != ClubName)
         {
-            // Pre-assign Ids before AddRange — blank string PKs collide in EF's identity map.
-            var settings = new[]
-            {
-                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "RefundFullHours", Value = "48" },
-                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "RefundHalfHours", Value = "24" },
-                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "ClubhouseName", Value = ClubName },
-                new SystemSetting { Id = ids.Next(EntityCodePrefixes.SystemSetting), Key = "Currency", Value = "MYR" }
-            };
-            db.SystemSettings.AddRange(settings);
-        }
-        else
-        {
-            var nameSetting = await db.SystemSettings.FirstOrDefaultAsync(s => s.Key == "ClubhouseName");
-            if (nameSetting is not null && nameSetting.Value != ClubName)
-            {
-                nameSetting.Value = ClubName;
-            }
+            nameSetting.Value = ClubName;
         }
 
         await SeedMembershipPlansAsync(db, ids);
@@ -198,6 +185,83 @@ public static class DbSeeder
         logger.LogWarning(
             "Legacy integer primary keys detected. Recreating database for prefixed string IDs (F0001, B0001, …).");
         await db.Database.EnsureDeletedAsync();
+    }
+
+    /// <summary>
+    /// Seeds / upserts SystemSettings so existing databases pick up the member cancel
+    /// refund tiers (75/50/25/0) without a separate EF migration. Removes legacy
+    /// RefundFullHours / RefundHalfHours keys after migrating hour thresholds.
+    /// </summary>
+    private static async Task EnsureSystemSettingsAsync(ApplicationDbContext db, PrefixedIdGenerator ids)
+    {
+        var existing = await db.SystemSettings.ToListAsync();
+        var byKey = existing.ToDictionary(s => s.Key, StringComparer.OrdinalIgnoreCase);
+
+        // Migrate legacy hour keys into the new high/mid thresholds once.
+        if (!byKey.ContainsKey(RefundPolicy.HighHoursKey) &&
+            byKey.TryGetValue("RefundFullHours", out var legacyFull))
+        {
+            byKey[RefundPolicy.HighHoursKey] = new SystemSetting
+            {
+                Id = ids.Next(EntityCodePrefixes.SystemSetting),
+                Key = RefundPolicy.HighHoursKey,
+                Value = legacyFull.Value
+            };
+            db.SystemSettings.Add(byKey[RefundPolicy.HighHoursKey]);
+        }
+
+        if (!byKey.ContainsKey(RefundPolicy.MidHoursKey) &&
+            byKey.TryGetValue("RefundHalfHours", out var legacyHalf))
+        {
+            byKey[RefundPolicy.MidHoursKey] = new SystemSetting
+            {
+                Id = ids.Next(EntityCodePrefixes.SystemSetting),
+                Key = RefundPolicy.MidHoursKey,
+                Value = legacyHalf.Value
+            };
+            db.SystemSettings.Add(byKey[RefundPolicy.MidHoursKey]);
+        }
+
+        foreach (var (key, defaultValue, _, _) in RefundPolicy.SettingDefinitions)
+        {
+            if (byKey.ContainsKey(key))
+            {
+                continue;
+            }
+
+            var setting = new SystemSetting
+            {
+                Id = ids.Next(EntityCodePrefixes.SystemSetting),
+                Key = key,
+                Value = defaultValue
+            };
+            db.SystemSettings.Add(setting);
+            byKey[key] = setting;
+        }
+
+        foreach (var clubKey in new[] { ("ClubhouseName", ClubName), ("Currency", "MYR") })
+        {
+            if (byKey.ContainsKey(clubKey.Item1))
+            {
+                continue;
+            }
+
+            var setting = new SystemSetting
+            {
+                Id = ids.Next(EntityCodePrefixes.SystemSetting),
+                Key = clubKey.Item1,
+                Value = clubKey.Item2
+            };
+            db.SystemSettings.Add(setting);
+            byKey[clubKey.Item1] = setting;
+        }
+
+        // Drop obsolete keys so Admin settings UI only shows the new tiers.
+        foreach (var obsolete in existing.Where(s =>
+                     s.Key is "RefundFullHours" or "RefundHalfHours"))
+        {
+            db.SystemSettings.Remove(obsolete);
+        }
     }
 
     private static async Task SeedMembershipPlansAsync(ApplicationDbContext db, PrefixedIdGenerator ids)
