@@ -40,11 +40,27 @@
             </div>
         </div>
 
-        <nav class="admin-ops-links" aria-label="Admin operations">
-            <a asp-controller="Staff" asp-action="CheckIn" asp-route-tab="clearance">Staff operations &amp; check-in</a>
-            <a class="is-active" asp-controller="Admin" asp-action="Index">Admin governance</a>
-            <a asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a>
-        </nav>
+        <div class="admin-ops-bar">
+            <nav class="admin-ops-links" aria-label="Admin operations">
+                <a asp-controller="Staff" asp-action="CheckIn" asp-route-tab="clearance">Staff operations &amp; check-in</a>
+            </nav>
+            <div class="admin-search" data-admin-search data-admin-search-tab="@tab">
+                <label class="visually-hidden" for="admin-governance-search">Search facilities, members, bookings and more</label>
+                <div class="admin-search__control">
+                    <input type="search"
+                           id="admin-governance-search"
+                           class="form-control admin-search__input"
+                           placeholder="Search facilities, members, bookings..."
+                           autocomplete="off"
+                           enterkeyhint="search"
+                           spellcheck="false" />
+                    <button type="button" class="admin-search__clear" data-admin-search-clear hidden aria-label="Clear search">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <p class="admin-search__status" data-admin-search-status aria-live="polite"></p>
+            </div>
+        </div>
 
         <nav class="admin-tabs" aria-label="Admin sections">
             <a class="@(tab == "facilities" ? "is-active" : null)" asp-action="Index" asp-route-tab="facilities">Facility &amp; inventory</a>
@@ -52,8 +68,13 @@
             <a class="@(tab == "bookings" ? "is-active" : null)" asp-action="Index" asp-route-tab="bookings">All bookings <span>@bookings.Count</span></a>
             <a class="@(tab == "invoices" ? "is-active" : null)" asp-action="Index" asp-route-tab="invoices">Invoices &amp; refunds <span>@(invoices.Count + refunds.Count)</span></a>
             <a class="@(tab == "audit" ? "is-active" : null)" asp-action="Index" asp-route-tab="audit">System audit trail</a>
-            <a asp-controller="Reports" asp-action="Index">Reports &amp; analytics</a>
         </nav>
+
+        <div class="admin-search-empty panel" data-admin-search-empty hidden>
+            <p class="mb-0" data-admin-search-empty-text>No results.</p>
+        </div>
+
+        <div data-admin-search-scope>
 
         @if (tab == "facilities")
         {
@@ -92,7 +113,7 @@
                             <tbody>
                             @foreach (var equipment in equipmentCatalog)
                             {
-                                <tr>
+                                <tr data-admin-search-item>
                                     <td><strong>@equipment.Name</strong></td>
                                     <td class="small muted">@(string.IsNullOrWhiteSpace(equipment.Description) ? "—" : equipment.Description)</td>
                                     <td>
@@ -129,7 +150,7 @@
                 @foreach (var facility in facilities)
                 {
                     var isApproval = facility.BookingMode == BookingMode.ApprovalRequired;
-                    <article class="admin-facility-card">
+                    <article class="admin-facility-card" data-admin-search-item>
                         <div class="admin-facility-card__main">
                             <img src="@(facility.ImageUrl ?? "/images/facility-ballroom.jpg")" alt="@facility.Name" />
                             <div class="admin-facility-card__info">
@@ -236,7 +257,7 @@
                         <tbody>
                         @foreach (var plan in plans)
                         {
-                            <tr>
+                            <tr data-admin-search-item>
                                 <td>
                                     <strong>@plan.Name</strong>
                                     @if (!string.IsNullOrWhiteSpace(plan.Description))
@@ -287,7 +308,7 @@
                         <tbody>
                         @foreach (var sub in subscriptions)
                         {
-                            <tr>
+                            <tr data-admin-search-item>
                                 <td>
                                     @sub.User?.FullName
                                     <div class="small muted">@sub.User?.Email</div>
@@ -362,7 +383,7 @@
                         <tbody>
                         @foreach (var member in members)
                         {
-                            <tr>
+                            <tr data-admin-search-item>
                                 <td>@member.FullName</td>
                                 <td>@member.Email</td>
                                 <td><span class="badge-soft">@member.MembershipStatus</span></td>
@@ -395,7 +416,7 @@
                         <tbody>
                         @foreach (var booking in bookings)
                         {
-                            <tr>
+                            <tr data-admin-search-item>
                                 <td>@booking.Facility?.Name</td>
                                 <td>@booking.Member?.FullName</td>
                                 <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
@@ -435,7 +456,7 @@
                                 <tbody>
                                 @foreach (var invoice in invoices)
                                 {
-                                    <tr>
+                                    <tr data-admin-search-item>
                                         <td>@invoice.InvoiceNumber</td>
                                         <td>@invoice.User?.FullName</td>
                                         <td>MYR @invoice.Amount.ToString("N2")</td>
@@ -458,7 +479,7 @@
                         {
                             @foreach (var refund in refunds)
                             {
-                                <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom">
+                                <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom" data-admin-search-item>
                                     <div>
                                         <strong>@refund.Invoice?.InvoiceNumber</strong>
                                         <div class="small muted">MYR @refund.Amount.ToString("N2") · @refund.Status</div>
@@ -504,7 +525,7 @@
                         <h3 class="h5">Cancellation / refund policy</h3>
                         @foreach (var setting in settings)
                         {
-                            <form asp-action="UpdateSetting" method="post" class="row g-2 align-items-end mb-2">
+                            <form asp-action="UpdateSetting" method="post" class="row g-2 align-items-end mb-2" data-admin-search-item>
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@setting.Id" />
                                 <div class="col-7">
@@ -533,7 +554,7 @@
                                     <tbody>
                                     @foreach (var log in audits)
                                     {
-                                        <tr>
+                                        <tr data-admin-search-item>
                                             <td>@log.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")</td>
                                             <td>@log.Action</td>
                                             <td>@log.Entity</td>
@@ -548,5 +569,10 @@
                 </div>
             </div>
         }
+        </div>
     </div>
 </section>
+
+@section Scripts {
+    <script src="~/js/admin-governance-search.js" asp-append-version="true"></script>
+}
