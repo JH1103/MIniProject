@@ -2,19 +2,53 @@
   'use strict';
 
   var root = document.querySelector('[data-admin-search]');
-  if (!root) return;
+  var filterRoot = document.querySelector('[data-admin-filters]');
+  var scope = document.querySelector('[data-admin-search-scope]');
+  if (!scope) return;
 
-  var input = root.querySelector('#admin-governance-search');
-  var clearBtn = root.querySelector('[data-admin-search-clear]');
-  var statusEl = root.querySelector('[data-admin-search-status]');
+  var input = root ? root.querySelector('#admin-governance-search') : null;
+  var clearBtn = root ? root.querySelector('[data-admin-search-clear]') : null;
+  var statusEl = root ? root.querySelector('[data-admin-search-status]') : null;
   var emptyEl = document.querySelector('[data-admin-search-empty]');
   var emptyTextEl = emptyEl ? emptyEl.querySelector('[data-admin-search-empty-text]') : null;
-  var scope = document.querySelector('[data-admin-search-scope]');
-  if (!input || !scope) return;
 
-  var STORAGE_KEY = 'kp-admin-governance-search';
+  var tab = (filterRoot && filterRoot.getAttribute('data-admin-filters-tab'))
+    || (root && root.getAttribute('data-admin-search-tab'))
+    || 'facilities';
+
+  var SEARCH_KEY = 'kp-admin-governance-search';
+  var FILTER_KEY = 'kp-admin-governance-filters-' + tab;
   var DEBOUNCE_MS = 180;
   var debounceTimer = null;
+
+  var filterControls = filterRoot
+    ? Array.prototype.slice.call(filterRoot.querySelectorAll('[data-admin-filter]'))
+    : [];
+  var clearFiltersBtn = filterRoot
+    ? filterRoot.querySelector('[data-admin-filters-clear]')
+    : null;
+  var filterCountEl = filterRoot
+    ? filterRoot.querySelector('[data-admin-filters-count]')
+    : null;
+
+  var ATTR_BY_FILTER = {
+    category: 'data-category',
+    facilityStatus: 'data-facility-status',
+    active: 'data-active',
+    catalogStatus: 'data-catalog-status',
+    plan: 'data-plan',
+    subStatus: 'data-sub-status',
+    memberStatus: 'data-member-status',
+    bookingStatus: 'data-booking-status',
+    facility: 'data-facility',
+    dateFrom: 'data-date',
+    dateTo: 'data-date',
+    invoiceStatus: 'data-invoice-status',
+    invoiceType: 'data-invoice-type',
+    refundStatus: 'data-refund-status',
+    action: 'data-action',
+    actor: 'data-actor'
+  };
 
   function getItems() {
     return Array.prototype.slice.call(scope.querySelectorAll('[data-admin-search-item]'));
@@ -28,35 +62,167 @@
     if (statusEl) statusEl.textContent = message || '';
   }
 
-  function syncClearButton(query) {
+  function syncSearchClear(query) {
     if (!clearBtn) return;
     clearBtn.hidden = !query;
   }
 
-  function applyFilter(rawQuery) {
-    var query = (rawQuery || '').trim().toLowerCase();
-    var items = getItems();
-    var total = items.length;
-    var visible = 0;
-
-    items.forEach(function (item) {
-      var match = !query || itemText(item).indexOf(query) !== -1;
-      item.hidden = !match;
-      if (match) visible += 1;
+  function readFilters() {
+    var state = {};
+    filterControls.forEach(function (control) {
+      var key = control.getAttribute('data-admin-filter');
+      if (!key) return;
+      var value = (control.value || '').trim();
+      if (value) state[key] = value;
     });
+    return state;
+  }
 
-    // Hide table / panel containers that have searchable items but none visible.
+  function activeFilterCount(state) {
+    return Object.keys(state).length;
+  }
+
+  function writeFilterCount(count) {
+    if (!filterCountEl) return;
+    if (count <= 0) {
+      filterCountEl.textContent = '';
+      filterCountEl.hidden = true;
+      return;
+    }
+    filterCountEl.hidden = false;
+    filterCountEl.textContent = count === 1 ? '1 filter active' : count + ' filters active';
+  }
+
+  function syncClearFilters(count) {
+    if (!clearFiltersBtn) return;
+    clearFiltersBtn.disabled = count === 0;
+    clearFiltersBtn.setAttribute('aria-disabled', count === 0 ? 'true' : 'false');
+  }
+
+  function persistSearch(query) {
+    try {
+      if (query) sessionStorage.setItem(SEARCH_KEY, query);
+      else sessionStorage.removeItem(SEARCH_KEY);
+    } catch (e) { /* ignore */ }
+  }
+
+  function persistFilters(state) {
+    try {
+      if (activeFilterCount(state) > 0) {
+        sessionStorage.setItem(FILTER_KEY, JSON.stringify(state));
+      } else {
+        sessionStorage.removeItem(FILTER_KEY);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function restoreFilters() {
+    var saved = null;
+    try {
+      saved = sessionStorage.getItem(FILTER_KEY);
+    } catch (e) { /* ignore */ }
+    if (!saved) return;
+    var state;
+    try {
+      state = JSON.parse(saved);
+    } catch (e) {
+      return;
+    }
+    if (!state || typeof state !== 'object') return;
+    filterControls.forEach(function (control) {
+      var key = control.getAttribute('data-admin-filter');
+      if (!key || state[key] == null) return;
+      var wanted = String(state[key]);
+      if (control.tagName === 'SELECT') {
+        var options = Array.prototype.slice.call(control.options);
+        if (!options.some(function (opt) { return opt.value === wanted; })) return;
+      }
+      control.value = wanted;
+    });
+  }
+
+  function matchesKindFilter(item, filters, kind, keys) {
+    var itemKind = (item.getAttribute('data-admin-kind') || '').toLowerCase();
+    var applies = keys.some(function (key) { return !!filters[key]; });
+    if (!applies) return true;
+    if (itemKind !== kind) return true;
+
+    for (var i = 0; i < keys.length; i += 1) {
+      var key = keys[i];
+      var wanted = filters[key];
+      if (!wanted) continue;
+
+      if (key === 'dateFrom' || key === 'dateTo') {
+        var dateValue = item.getAttribute('data-date') || '';
+        if (!dateValue) return false;
+        if (key === 'dateFrom' && dateValue < wanted) return false;
+        if (key === 'dateTo' && dateValue > wanted) return false;
+        continue;
+      }
+
+      var attrName = ATTR_BY_FILTER[key];
+      if (!attrName) continue;
+      var actual = item.getAttribute(attrName);
+      if (actual == null || actual === '') return false;
+      if (String(actual).toLowerCase() !== String(wanted).toLowerCase()) return false;
+    }
+    return true;
+  }
+
+  function matchesFilters(item, filters) {
+    if (!activeFilterCount(filters)) return true;
+
+    if (!matchesKindFilter(item, filters, 'facility', ['category', 'facilityStatus', 'active'])) return false;
+    if (!matchesKindFilter(item, filters, 'equipment', ['catalogStatus'])) return false;
+
+    if (!matchesKindFilter(item, filters, 'plan', ['plan'])) return false;
+    if (!matchesKindFilter(item, filters, 'subscription', ['plan', 'subStatus', 'memberStatus'])) return false;
+    if (!matchesKindFilter(item, filters, 'member', ['memberStatus'])) return false;
+
+    if (!matchesKindFilter(item, filters, 'booking', ['bookingStatus', 'facility', 'dateFrom', 'dateTo'])) return false;
+
+    if (!matchesKindFilter(item, filters, 'invoice', ['invoiceStatus', 'invoiceType'])) return false;
+    if (!matchesKindFilter(item, filters, 'refund', ['refundStatus'])) return false;
+
+    if (!matchesKindFilter(item, filters, 'audit', ['action', 'actor', 'dateFrom', 'dateTo'])) return false;
+
+    return true;
+  }
+
+  function hideEmptyContainers(hasConstraint) {
     var containers = scope.querySelectorAll('.panel, .admin-facility-list, .table-responsive, .col-lg-7, .col-lg-5');
     containers.forEach(function (container) {
       var contained = container.querySelectorAll('[data-admin-search-item]');
       if (!contained.length) return;
       var anyVisible = Array.prototype.some.call(contained, function (el) { return !el.hidden; });
-      container.classList.toggle('admin-search-hidden-block', !!query && !anyVisible);
+      container.classList.toggle('admin-search-hidden-block', !!hasConstraint && !anyVisible);
+    });
+  }
+
+  function applyAll() {
+    var query = ((input && input.value) || '').trim().toLowerCase();
+    var rawQuery = (input && input.value) || '';
+    var filters = readFilters();
+    var filterCount = activeFilterCount(filters);
+    var items = getItems();
+    var total = items.length;
+    var visible = 0;
+    var hasConstraint = !!query || filterCount > 0;
+
+    items.forEach(function (item) {
+      var searchOk = !query || itemText(item).indexOf(query) !== -1;
+      var filterOk = matchesFilters(item, filters);
+      var match = searchOk && filterOk;
+      item.hidden = !match;
+      if (match) visible += 1;
     });
 
-    syncClearButton(query);
+    hideEmptyContainers(hasConstraint);
+    syncSearchClear(query);
+    writeFilterCount(filterCount);
+    syncClearFilters(filterCount);
 
-    if (!query) {
+    if (!hasConstraint) {
       if (emptyEl) emptyEl.hidden = true;
       setStatus(total ? total + ' items in this tab' : '');
       return;
@@ -64,8 +230,12 @@
 
     if (visible === 0) {
       if (emptyEl) emptyEl.hidden = false;
-      if (emptyTextEl) emptyTextEl.textContent = 'No results for “' + rawQuery.trim() + '”.';
-      setStatus('No results for “' + rawQuery.trim() + '”.');
+      var parts = [];
+      if (query) parts.push('\u201c' + rawQuery.trim() + '\u201d');
+      if (filterCount) parts.push(filterCount === 1 ? '1 filter' : filterCount + ' filters');
+      var msg = 'No results for ' + parts.join(' and ') + '.';
+      if (emptyTextEl) emptyTextEl.textContent = msg;
+      setStatus(msg);
       return;
     }
 
@@ -73,56 +243,73 @@
     setStatus(visible + ' of ' + total + ' match');
   }
 
-  function persist(query) {
-    try {
-      if (query) sessionStorage.setItem(STORAGE_KEY, query);
-      else sessionStorage.removeItem(STORAGE_KEY);
-    } catch (e) { /* ignore */ }
-  }
-
   function scheduleApply() {
     window.clearTimeout(debounceTimer);
     debounceTimer = window.setTimeout(function () {
-      var value = input.value || '';
-      persist(value);
-      applyFilter(value);
+      var value = (input && input.value) || '';
+      persistSearch(value);
+      persistFilters(readFilters());
+      applyAll();
     }, DEBOUNCE_MS);
   }
 
   function clearSearch() {
+    if (!input) return;
     input.value = '';
-    persist('');
-    applyFilter('');
+    persistSearch('');
+    applyAll();
     input.focus();
   }
 
-  input.addEventListener('input', scheduleApply);
-  input.addEventListener('search', function () {
-    // Native clear (x) on type=search
-    persist(input.value || '');
-    applyFilter(input.value || '');
-  });
+  function clearFilters() {
+    filterControls.forEach(function (control) {
+      control.value = '';
+    });
+    persistFilters({});
+    applyAll();
+  }
 
-  input.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      clearSearch();
-    }
-  });
-
-  if (clearBtn) {
-    clearBtn.addEventListener('click', function () {
-      clearSearch();
+  if (input) {
+    input.addEventListener('input', scheduleApply);
+    input.addEventListener('search', function () {
+      persistSearch(input.value || '');
+      persistFilters(readFilters());
+      applyAll();
+    });
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        clearSearch();
+      }
     });
   }
 
-  var restored = '';
-  try {
-    restored = sessionStorage.getItem(STORAGE_KEY) || '';
-  } catch (e) { /* ignore */ }
-
-  if (restored) {
-    input.value = restored;
+  if (clearBtn) {
+    clearBtn.addEventListener('click', clearSearch);
   }
-  applyFilter(input.value || '');
+
+  filterControls.forEach(function (control) {
+    control.addEventListener('change', function () {
+      persistFilters(readFilters());
+      applyAll();
+    });
+    if (control.type === 'date') {
+      control.addEventListener('input', scheduleApply);
+    }
+  });
+
+  if (clearFiltersBtn) {
+    clearFiltersBtn.addEventListener('click', clearFilters);
+  }
+
+  var restoredSearch = '';
+  try {
+    restoredSearch = sessionStorage.getItem(SEARCH_KEY) || '';
+  } catch (e) { /* ignore */ }
+  if (input && restoredSearch) {
+    input.value = restoredSearch;
+  }
+
+  restoreFilters();
+  applyAll();
 })();

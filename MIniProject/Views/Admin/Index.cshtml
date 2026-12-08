@@ -13,6 +13,74 @@
     var audits = ViewBag.AuditLogs as List<AuditLog> ?? new();
     var tab = (ViewBag.SelectedTab as string) ?? "facilities";
     var adminName = User.Identity?.Name ?? "Administrator";
+
+    string ResolveInvoiceType(Invoice invoice)
+    {
+        if (!string.IsNullOrEmpty(invoice.SubscriptionId)) return "membership";
+        if (!string.IsNullOrEmpty(invoice.BookingId)) return "booking";
+        if (invoice.InvoiceNumber.StartsWith("EQ-", StringComparison.OrdinalIgnoreCase)
+            || invoice.Description.Contains("equipment", StringComparison.OrdinalIgnoreCase)
+            || invoice.Description.Contains("rental", StringComparison.OrdinalIgnoreCase))
+        {
+            return "rental";
+        }
+        return "other";
+    }
+
+    var facilityCategories = facilities
+        .Select(f => f.Category)
+        .Where(c => !string.IsNullOrWhiteSpace(c))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var planNames = plans
+        .Select(p => p.Name)
+        .Concat(subscriptions.Select(s => s.MembershipPlan?.Name).Where(n => !string.IsNullOrWhiteSpace(n))!)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var subscriptionStatuses = subscriptions
+        .Select(MembershipChangeHelper.DisplayStatus)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var memberStatuses = members
+        .Select(m => m.MembershipStatus.ToString())
+        .Concat(subscriptions.Where(s => s.User is not null).Select(s => s.User!.MembershipStatus.ToString()))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var bookingStatuses = Enum.GetNames<BookingStatus>().ToList();
+    var bookingFacilities = bookings
+        .Select(b => b.Facility?.Name)
+        .Where(n => !string.IsNullOrWhiteSpace(n))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var invoiceStatuses = Enum.GetNames<InvoiceStatus>().ToList();
+    var refundStatuses = Enum.GetNames<RefundStatus>().ToList();
+    var invoiceTypes = invoices
+        .Select(ResolveInvoiceType)
+        .Where(t => t is "membership" or "booking" or "rental")
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    if (!invoiceTypes.Any())
+    {
+        invoiceTypes = ["membership", "booking", "rental"];
+    }
+    var auditActions = audits
+        .Select(a => a.Action)
+        .Where(a => !string.IsNullOrWhiteSpace(a))
+        .Distinct(StringComparer.Ordinal)
+        .OrderBy(a => StaffActivityActions.LabelForAuditName(a), StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    var auditActors = audits
+        .Select(a => a.UserId)
+        .Where(id => !string.IsNullOrWhiteSpace(id))
+        .Distinct(StringComparer.Ordinal)
+        .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+        .ToList();
 }
 
 <section class="section admin-console">
@@ -70,6 +138,183 @@
             <a class="@(tab == "audit" ? "is-active" : null)" asp-action="Index" asp-route-tab="audit">System audit trail</a>
         </nav>
 
+        <div class="admin-filters" data-admin-filters data-admin-filters-tab="@tab">
+            <div class="admin-filters__head">
+                <span class="admin-filters__label">Filters</span>
+                <span class="admin-filters__count" data-admin-filters-count hidden aria-live="polite"></span>
+                <button type="button" class="btn btn-sm btn-ghost admin-filters__clear" data-admin-filters-clear disabled aria-disabled="true">Clear filters</button>
+            </div>
+            <div class="admin-filters__controls">
+            @if (tab == "facilities")
+            {
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-category">Facility category</label>
+                    <select id="admin-filter-category" class="form-select form-select-sm" data-admin-filter="category">
+                        <option value="">All categories</option>
+                        @foreach (var category in facilityCategories)
+                        {
+                            <option value="@category">@category</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-facility-status">Facility status</label>
+                    <select id="admin-filter-facility-status" class="form-select form-select-sm" data-admin-filter="facilityStatus">
+                        <option value="">All statuses</option>
+                        @foreach (var status in Enum.GetNames<FacilityStatus>())
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-active">Active / inactive</label>
+                    <select id="admin-filter-active" class="form-select form-select-sm" data-admin-filter="active">
+                        <option value="">All</option>
+                        <option value="true">Active</option>
+                        <option value="false">Inactive</option>
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-catalog-status">Equipment catalog</label>
+                    <select id="admin-filter-catalog-status" class="form-select form-select-sm" data-admin-filter="catalogStatus">
+                        <option value="">All equipment</option>
+                        <option value="Active">Active</option>
+                        <option value="Inactive">Inactive</option>
+                    </select>
+                </div>
+            }
+            else if (tab == "membership")
+            {
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-plan">Plan</label>
+                    <select id="admin-filter-plan" class="form-select form-select-sm" data-admin-filter="plan">
+                        <option value="">All plans</option>
+                        @foreach (var planName in planNames)
+                        {
+                            <option value="@planName">@planName</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-sub-status">Subscription status</label>
+                    <select id="admin-filter-sub-status" class="form-select form-select-sm" data-admin-filter="subStatus">
+                        <option value="">All subscriptions</option>
+                        @foreach (var status in subscriptionStatuses)
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-member-status">Member status</label>
+                    <select id="admin-filter-member-status" class="form-select form-select-sm" data-admin-filter="memberStatus">
+                        <option value="">All members</option>
+                        @foreach (var status in memberStatuses)
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+            }
+            else if (tab == "bookings")
+            {
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-booking-status">Booking status</label>
+                    <select id="admin-filter-booking-status" class="form-select form-select-sm" data-admin-filter="bookingStatus">
+                        <option value="">All statuses</option>
+                        @foreach (var status in bookingStatuses)
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-facility">Facility</label>
+                    <select id="admin-filter-facility" class="form-select form-select-sm" data-admin-filter="facility">
+                        <option value="">All facilities</option>
+                        @foreach (var name in bookingFacilities)
+                        {
+                            <option value="@name">@name</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-date-from">From</label>
+                    <input id="admin-filter-date-from" type="date" class="form-control form-control-sm" data-admin-filter="dateFrom" />
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-date-to">To</label>
+                    <input id="admin-filter-date-to" type="date" class="form-control form-control-sm" data-admin-filter="dateTo" />
+                </div>
+            }
+            else if (tab == "invoices")
+            {
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-invoice-status">Invoice status</label>
+                    <select id="admin-filter-invoice-status" class="form-select form-select-sm" data-admin-filter="invoiceStatus">
+                        <option value="">All invoice statuses</option>
+                        @foreach (var status in invoiceStatuses)
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-invoice-type">Type</label>
+                    <select id="admin-filter-invoice-type" class="form-select form-select-sm" data-admin-filter="invoiceType">
+                        <option value="">All types</option>
+                        @foreach (var type in invoiceTypes)
+                        {
+                            <option value="@type">@(char.ToUpperInvariant(type[0]) + type[1..])</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-refund-status">Refund status</label>
+                    <select id="admin-filter-refund-status" class="form-select form-select-sm" data-admin-filter="refundStatus">
+                        <option value="">All refunds</option>
+                        @foreach (var status in refundStatuses)
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-action">Action / type</label>
+                    <select id="admin-filter-action" class="form-select form-select-sm" data-admin-filter="action">
+                        <option value="">All actions</option>
+                        @foreach (var action in auditActions)
+                        {
+                            <option value="@action">@StaffActivityActions.LabelForAuditName(action)</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-actor">User</label>
+                    <select id="admin-filter-actor" class="form-select form-select-sm" data-admin-filter="actor" disabled="@(!auditActors.Any())">
+                        <option value="">All users</option>
+                        @foreach (var actor in auditActors)
+                        {
+                            <option value="@actor">@actor</option>
+                        }
+                    </select>
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-audit-from">From</label>
+                    <input id="admin-filter-audit-from" type="date" class="form-control form-control-sm" data-admin-filter="dateFrom" />
+                </div>
+                <div class="admin-filters__field">
+                    <label class="form-label" for="admin-filter-audit-to">To</label>
+                    <input id="admin-filter-audit-to" type="date" class="form-control form-control-sm" data-admin-filter="dateTo" />
+                </div>
+            }
+            </div>
+        </div>
+
         <div class="admin-search-empty panel" data-admin-search-empty hidden>
             <p class="mb-0" data-admin-search-empty-text>No results.</p>
         </div>
@@ -113,7 +358,10 @@
                             <tbody>
                             @foreach (var equipment in equipmentCatalog)
                             {
-                                <tr data-admin-search-item>
+                                var catalogStatus = equipment.IsActive ? "Active" : "Inactive";
+                                <tr data-admin-search-item
+                                    data-admin-kind="equipment"
+                                    data-catalog-status="@catalogStatus">
                                     <td><strong>@equipment.Name</strong></td>
                                     <td class="small muted">@(string.IsNullOrWhiteSpace(equipment.Description) ? "—" : equipment.Description)</td>
                                     <td>
@@ -150,7 +398,12 @@
                 @foreach (var facility in facilities)
                 {
                     var isApproval = facility.BookingMode == BookingMode.ApprovalRequired;
-                    <article class="admin-facility-card" data-admin-search-item>
+                    <article class="admin-facility-card"
+                             data-admin-search-item
+                             data-admin-kind="facility"
+                             data-category="@facility.Category"
+                             data-facility-status="@facility.Status"
+                             data-active="@(facility.IsActive ? "true" : "false")">
                         <div class="admin-facility-card__main">
                             <img src="@(facility.ImageUrl ?? "/images/facility-ballroom.jpg")" alt="@facility.Name" />
                             <div class="admin-facility-card__info">
@@ -257,7 +510,9 @@
                         <tbody>
                         @foreach (var plan in plans)
                         {
-                            <tr data-admin-search-item>
+                            <tr data-admin-search-item
+                                data-admin-kind="plan"
+                                data-plan="@plan.Name">
                                 <td>
                                     <strong>@plan.Name</strong>
                                     @if (!string.IsNullOrWhiteSpace(plan.Description))
@@ -308,7 +563,12 @@
                         <tbody>
                         @foreach (var sub in subscriptions)
                         {
-                            <tr data-admin-search-item>
+                            var statusLabel = MembershipChangeHelper.DisplayStatus(sub);
+                            <tr data-admin-search-item
+                                data-admin-kind="subscription"
+                                data-plan="@(sub.MembershipPlan?.Name ?? "")"
+                                data-sub-status="@statusLabel"
+                                data-member-status="@(sub.User?.MembershipStatus.ToString() ?? "")">
                                 <td>
                                     @sub.User?.FullName
                                     <div class="small muted">@sub.User?.Email</div>
@@ -316,9 +576,6 @@
                                 <td>@sub.MembershipPlan?.Name</td>
                                 <td>@sub.StartDate.ToString("dd MMM yyyy") – @sub.EndDate.ToString("dd MMM yyyy")</td>
                                 <td>
-                                    @{
-                                        var statusLabel = MembershipChangeHelper.DisplayStatus(sub);
-                                    }
                                     @if (statusLabel == "Active")
                                     {
                                         <span class="badge-soft">@statusLabel</span>
@@ -383,7 +640,9 @@
                         <tbody>
                         @foreach (var member in members)
                         {
-                            <tr data-admin-search-item>
+                            <tr data-admin-search-item
+                                data-admin-kind="member"
+                                data-member-status="@member.MembershipStatus">
                                 <td>@member.FullName</td>
                                 <td>@member.Email</td>
                                 <td><span class="badge-soft">@member.MembershipStatus</span></td>
@@ -416,10 +675,15 @@
                         <tbody>
                         @foreach (var booking in bookings)
                         {
-                            <tr data-admin-search-item>
+                            var bookingLocal = booking.StartUtc.ToLocalTime();
+                            <tr data-admin-search-item
+                                data-admin-kind="booking"
+                                data-booking-status="@booking.Status"
+                                data-facility="@(booking.Facility?.Name ?? "")"
+                                data-date="@bookingLocal.ToString("yyyy-MM-dd")">
                                 <td>@booking.Facility?.Name</td>
                                 <td>@booking.Member?.FullName</td>
-                                <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
+                                <td>@bookingLocal.ToString("dd MMM yyyy HH:mm")</td>
                                 <td>@booking.Status</td>
                                 <td>MYR @booking.Amount.ToString("N2")</td>
                                 <td class="text-nowrap">
@@ -456,7 +720,10 @@
                                 <tbody>
                                 @foreach (var invoice in invoices)
                                 {
-                                    <tr data-admin-search-item>
+                                    <tr data-admin-search-item
+                                        data-admin-kind="invoice"
+                                        data-invoice-status="@invoice.Status"
+                                        data-invoice-type="@ResolveInvoiceType(invoice)">
                                         <td>@invoice.InvoiceNumber</td>
                                         <td>@invoice.User?.FullName</td>
                                         <td>MYR @invoice.Amount.ToString("N2")</td>
@@ -479,7 +746,10 @@
                         {
                             @foreach (var refund in refunds)
                             {
-                                <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom" data-admin-search-item>
+                                <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom"
+                                     data-admin-search-item
+                                     data-admin-kind="refund"
+                                     data-refund-status="@refund.Status">
                                     <div>
                                         <strong>@refund.Invoice?.InvoiceNumber</strong>
                                         <div class="small muted">MYR @refund.Amount.ToString("N2") · @refund.Status</div>
@@ -525,7 +795,7 @@
                         <h3 class="h5">Cancellation / refund policy</h3>
                         @foreach (var setting in settings)
                         {
-                            <form asp-action="UpdateSetting" method="post" class="row g-2 align-items-end mb-2" data-admin-search-item>
+                            <form asp-action="UpdateSetting" method="post" class="row g-2 align-items-end mb-2" data-admin-search-item data-admin-kind="setting">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@setting.Id" />
                                 <div class="col-7">
@@ -554,9 +824,14 @@
                                     <tbody>
                                     @foreach (var log in audits)
                                     {
-                                        <tr data-admin-search-item>
-                                            <td>@log.CreatedAt.ToLocalTime().ToString("dd MMM HH:mm")</td>
-                                            <td>@log.Action</td>
+                                        var auditLocal = log.CreatedAt.ToLocalTime();
+                                        <tr data-admin-search-item
+                                            data-admin-kind="audit"
+                                            data-action="@log.Action"
+                                            data-actor="@(log.UserId ?? "")"
+                                            data-date="@auditLocal.ToString("yyyy-MM-dd")">
+                                            <td>@auditLocal.ToString("dd MMM HH:mm")</td>
+                                            <td>@StaffActivityActions.LabelForAuditName(log.Action)</td>
                                             <td>@log.Entity</td>
                                             <td class="small muted">@log.Details</td>
                                         </tr>
