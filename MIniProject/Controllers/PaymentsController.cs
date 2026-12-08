@@ -16,12 +16,18 @@ public class PaymentsController : Controller
 {
     private readonly ApplicationDbContext _db;
     private readonly PaymentService _paymentService;
+    private readonly ReceiptPdfService _receiptPdf;
     private readonly UserManager<ApplicationUser> _userManager;
 
-    public PaymentsController(ApplicationDbContext db, PaymentService paymentService, UserManager<ApplicationUser> userManager)
+    public PaymentsController(
+        ApplicationDbContext db,
+        PaymentService paymentService,
+        ReceiptPdfService receiptPdf,
+        UserManager<ApplicationUser> userManager)
     {
         _db = db;
         _paymentService = paymentService;
+        _receiptPdf = receiptPdf;
         _userManager = userManager;
     }
 
@@ -48,7 +54,7 @@ public class PaymentsController : Controller
 
         if (invoice!.Status is not InvoiceStatus.Unpaid and not InvoiceStatus.Overdue)
         {
-            return RedirectToAction(nameof(Receipt), new { id });
+            return RedirectToAction(nameof(History));
         }
 
         return View(new CardPaymentViewModel
@@ -98,15 +104,13 @@ public class PaymentsController : Controller
             return RedirectToAction(nameof(Pay), new { id = model.InvoiceId });
         }
 
-        TempData["Success"] = invoice!.BookingId is not null
-            ? "Card payment successful. Your booking is confirmed and a confirmation email has been sent."
-            : "Card payment successful. A confirmation receipt is available in your history.";
+        SetPaymentSuccessFlash(invoice, "Card", model.InvoiceId);
         if (!string.IsNullOrWhiteSpace(emailWarning))
         {
             TempData["Warning"] = emailWarning;
         }
 
-        return RedirectToAction(nameof(Receipt), new { id = model.InvoiceId });
+        return RedirectAfterPayment(invoice);
     }
 
     [HttpGet]
@@ -120,7 +124,7 @@ public class PaymentsController : Controller
 
         if (invoice!.Status is not InvoiceStatus.Unpaid and not InvoiceStatus.Overdue)
         {
-            return RedirectToAction(nameof(Receipt), new { id });
+            return RedirectToAction(nameof(History));
         }
 
         var reference = $"EW-{invoice.InvoiceNumber}-{invoice.Id}";
@@ -163,33 +167,68 @@ public class PaymentsController : Controller
             return RedirectToAction(nameof(PayEWallet), new { id });
         }
 
-        TempData["Success"] = invoice!.BookingId is not null
-            ? "E-wallet payment successful. Your booking is confirmed and a confirmation email has been sent."
-            : "E-wallet payment successful. A confirmation receipt is available in your history.";
+        SetPaymentSuccessFlash(invoice!, "E-wallet", id);
         if (!string.IsNullOrWhiteSpace(emailWarning))
         {
             TempData["Warning"] = emailWarning;
         }
 
-        return RedirectToAction(nameof(Receipt), new { id });
+        return RedirectAfterPayment(invoice!);
     }
 
+    /// <summary>Downloads the payment receipt PDF (no on-screen HTML receipt).</summary>
     public async Task<IActionResult> Receipt(string id)
     {
-        var (result, invoice) = await TryGetAuthorizedInvoiceAsync(id, includePayments: true);
+        var (result, invoice) = await TryGetAuthorizedInvoiceAsync(id, includePayments: true, includeUser: true);
         if (result is not null)
         {
             return result;
         }
 
-        ViewBag.Refunds = await _db.RefundRequests
-            .Where(r => r.InvoiceId == id)
-            .OrderByDescending(r => r.ProcessedAt ?? r.RequestedAt)
-            .ToListAsync();
+        if (invoice!.Status is not (InvoiceStatus.Paid or InvoiceStatus.Refunded or InvoiceStatus.PartiallyRefunded))
+        {
+            TempData["Error"] = "A payment receipt is available only after the invoice is paid.";
+            return RedirectToAction(nameof(History));
+        }
 
-        return View(invoice!);
+        var payment = invoice.Payments
+            .Where(p => p.Status is PaymentStatus.Completed or PaymentStatus.Refunded)
+            .OrderByDescending(p => p.CompletedAt ?? p.CreatedAt)
+            .FirstOrDefault();
+
+        var member = invoice.User ?? await _userManager.FindByIdAsync(invoice.UserId);
+        if (member is null)
+        {
+            return NotFound();
+        }
+
+        List<EquipmentRental> rentals = [];
+        MembershipPlan? plan = null;
+        if (invoice.BookingId is not null)
+        {
+            rentals = await _db.EquipmentRentals
+                .Include(r => r.InventoryItem)
+                .Where(r => r.BookingId == invoice.BookingId)
+                .ToListAsync();
+
+            plan = await _db.Subscriptions
+                .AsNoTracking()
+                .Include(s => s.MembershipPlan)
+                .Where(s => s.UserId == invoice.UserId)
+                .OrderByDescending(s => s.StartDate)
+                .Select(s => s.MembershipPlan)
+                .FirstOrDefaultAsync();
+        }
+
+        var clubName = await GetClubNameAsync();
+        var document = ReceiptPdfService.BuildDocumentFromInvoice(
+            invoice, member, clubName, payment, rentals, plan);
+        var pdf = _receiptPdf.BuildPaymentReceipt(document);
+        var fileName = $"Receipt-{ReceiptPdfService.SafeFileToken(document.ReceiptNumber)}.pdf";
+        return File(pdf, "application/pdf", fileName);
     }
 
+    /// <summary>Downloads the refund receipt PDF when the refund is Completed.</summary>
     public async Task<IActionResult> RefundReceipt(string id)
     {
         var user = await _userManager.GetUserAsync(User);
@@ -201,6 +240,8 @@ public class PaymentsController : Controller
         var refund = await _db.RefundRequests
             .Include(r => r.Invoice!)
                 .ThenInclude(i => i.User)
+            .Include(r => r.Invoice!)
+                .ThenInclude(i => i.Payments)
             .Include(r => r.Invoice!)
                 .ThenInclude(i => i.Subscription!)
                 .ThenInclude(s => s.MembershipPlan)
@@ -224,26 +265,49 @@ public class PaymentsController : Controller
         }
 
         string approvedByName = "Administrator";
-        string approvedByEmail = string.Empty;
         if (!string.IsNullOrWhiteSpace(refund.ProcessedByUserId))
         {
             var admin = await _userManager.FindByIdAsync(refund.ProcessedByUserId);
             if (admin is not null)
             {
-                approvedByName = string.IsNullOrWhiteSpace(admin.FullName) ? (admin.Email ?? "Administrator") : admin.FullName;
-                approvedByEmail = admin.Email ?? string.Empty;
+                approvedByName = string.IsNullOrWhiteSpace(admin.FullName)
+                    ? (admin.Email ?? "Administrator")
+                    : admin.FullName;
             }
         }
 
-        return View(new RefundReceiptViewModel
+        var originalPayment = refund.Invoice.Payments
+            .Where(p => p.Status is PaymentStatus.Completed or PaymentStatus.Refunded)
+            .OrderByDescending(p => p.CompletedAt ?? p.CreatedAt)
+            .FirstOrDefault();
+
+        var refundPercent = refund.Invoice.Amount > 0
+            ? (int)Math.Round(refund.Amount / refund.Invoice.Amount * 100m, MidpointRounding.AwayFromZero)
+            : 0;
+
+        var member = refund.Invoice.User;
+        var clubName = await GetClubNameAsync();
+        var document = new RefundReceiptDocument
         {
-            Refund = refund,
-            Invoice = refund.Invoice,
-            MemberName = refund.Invoice.User?.FullName ?? "Member",
-            MemberEmail = refund.Invoice.User?.Email ?? string.Empty,
+            ClubName = clubName,
+            RefundReference = refund.Id,
+            InvoiceNumber = refund.Invoice.InvoiceNumber,
+            OriginalPaymentReference = originalPayment?.Reference ?? string.Empty,
+            OriginalInvoiceAmount = refund.Invoice.Amount,
+            RefundAmount = refund.Amount,
+            RefundPercent = refundPercent,
+            Reason = refund.Reason,
+            ApprovedAtLocal = refund.ProcessedAt?.ToLocalTime(),
             ApprovedByName = approvedByName,
-            ApprovedByEmail = approvedByEmail
-        });
+            MemberName = member?.FullName ?? "Member",
+            MemberId = member?.Id ?? refund.Invoice.UserId,
+            MemberEmail = member?.Email ?? string.Empty,
+            Status = "Completed"
+        };
+
+        var pdf = _receiptPdf.BuildRefundReceipt(document);
+        var fileName = $"RefundReceipt-{ReceiptPdfService.SafeFileToken(document.RefundReference)}.pdf";
+        return File(pdf, "application/pdf", fileName);
     }
 
     public async Task<IActionResult> History()
@@ -370,7 +434,39 @@ public class PaymentsController : Controller
         });
     }
 
-    private async Task<(IActionResult? Result, Invoice? Invoice)> TryGetAuthorizedInvoiceAsync(string id, bool includePayments = false)
+    private void SetPaymentSuccessFlash(Invoice invoice, string channelLabel, string invoiceId)
+    {
+        TempData["Success"] = invoice.BookingId is not null
+            ? $"{channelLabel} payment successful. Your booking is confirmed and a confirmation email has been sent."
+            : $"{channelLabel} payment successful. Your receipt is ready to download.";
+        TempData["ReceiptDownloadInvoiceId"] = invoiceId;
+    }
+
+    private IActionResult RedirectAfterPayment(Invoice invoice)
+    {
+        if (invoice.BookingId is not null)
+        {
+            return RedirectToAction("Details", "Bookings", new { id = invoice.BookingId });
+        }
+
+        if (invoice.SubscriptionId is not null)
+        {
+            return RedirectToAction("Manage", "Membership");
+        }
+
+        return RedirectToAction(nameof(History));
+    }
+
+    private async Task<string> GetClubNameAsync() =>
+        await _db.SystemSettings
+            .Where(s => s.Key == "ClubhouseName")
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync() ?? "Kota Permai Golf & Country Club";
+
+    private async Task<(IActionResult? Result, Invoice? Invoice)> TryGetAuthorizedInvoiceAsync(
+        string id,
+        bool includePayments = false,
+        bool includeUser = false)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -385,6 +481,11 @@ public class PaymentsController : Controller
         if (includePayments)
         {
             query = query.Include(i => i.Payments);
+        }
+
+        if (includeUser)
+        {
+            query = query.Include(i => i.User);
         }
 
         var invoice = await query.FirstOrDefaultAsync(i => i.Id == id);

@@ -70,7 +70,7 @@
 
         <div class="panel">
             <h3 class="h5 mb-1">Payment &amp; refund timeline</h3>
-            <p class="muted small mb-3">Newest activity first. Open a receipt for full details.</p>
+            <p class="muted small mb-3">Newest activity first. Download a PDF receipt for paid invoices and completed refunds.</p>
 
             @if (!Model.Timeline.Any())
             {
@@ -123,7 +123,7 @@
                                 <td class="text-end text-nowrap">
                                     @if (item.Type == "Refund" && item.RefundId is not null && item.Status == nameof(RefundStatus.Completed))
                                     {
-                                        <a asp-action="RefundReceipt" asp-route-id="@item.RefundId">Refund receipt</a>
+                                        <a class="btn btn-sm btn-ghost" asp-action="RefundReceipt" asp-route-id="@item.RefundId">Download refund receipt</a>
                                     }
                                     else if (item.Type == "Refund" && item.Status is nameof(RefundStatus.Pending) or nameof(RefundStatus.Approved))
                                     {
@@ -135,7 +135,7 @@
                                     }
                                     else if (item.InvoiceId is not null)
                                     {
-                                        <a asp-action="Receipt" asp-route-id="@item.InvoiceId">Receipt</a>
+                                        <a class="btn btn-sm btn-ghost" asp-action="Receipt" asp-route-id="@item.InvoiceId">Download receipt</a>
                                     }
                                 </td>
                             </tr>

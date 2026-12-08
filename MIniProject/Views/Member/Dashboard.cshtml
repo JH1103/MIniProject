@@ -139,7 +139,7 @@
                                 MYR @invoice.Amount.ToString("N2") · @invoice.Status
                                 @if (invoice.Status is InvoiceStatus.Refunded or InvoiceStatus.PartiallyRefunded or InvoiceStatus.Paid)
                                 {
-                                    <a class="ms-1 small" asp-controller="Payments" asp-action="Receipt" asp-route-id="@invoice.Id">Receipt</a>
+                                    <a class="ms-1 small" asp-controller="Payments" asp-action="Receipt" asp-route-id="@invoice.Id">Download receipt</a>
                                 }
                             </span>
                         </div>
@@ -165,7 +165,7 @@
                                     <span>
                                         @if (refund.Status == RefundStatus.Completed)
                                         {
-                                            <a class="small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">Receipt</a>
+                                            <a class="small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">Download refund receipt</a>
                                         }
                                     </span>
                                 </div>

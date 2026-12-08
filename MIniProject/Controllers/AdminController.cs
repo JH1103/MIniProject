@@ -583,9 +583,16 @@ public class AdminController : Controller
             $"Invoice {refund.Invoice?.InvoiceNumber} · MYR {refund.Amount:N2} · {refund.Reason}"));
 
         await _db.SaveChangesAsync();
-        TempData["Success"] = approve
-            ? $"Refund approved (MYR {refund.Amount:N2}). A refund receipt is available for the member."
-            : $"Refund rejected (MYR {refund.Amount:N2}).";
+        if (approve)
+        {
+            TempData["Success"] = $"Refund approved (MYR {refund.Amount:N2}). Download the refund receipt below.";
+            TempData["RefundReceiptDownloadId"] = refund.Id;
+        }
+        else
+        {
+            TempData["Success"] = $"Refund rejected (MYR {refund.Amount:N2}).";
+        }
+
         return RedirectToAction(nameof(Index), new { tab = "invoices" });
     }
 
