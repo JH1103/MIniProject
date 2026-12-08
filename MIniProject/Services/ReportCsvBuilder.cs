@@ -67,7 +67,7 @@ public static class ReportCsvBuilder
                 foreach (var b in bookings)
                 {
                     Row(sb,
-                        b.Id.ToString(CultureInfo.InvariantCulture),
+                        b.Id,
                         b.Facility?.Name,
                         b.Member?.FullName,
                         b.StartUtc.ToString("u", CultureInfo.InvariantCulture),

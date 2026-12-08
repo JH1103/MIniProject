@@ -34,6 +34,7 @@
             <div class="panel mb-3">
                 <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
                     <h3 class="h5 mb-0">@facility.Name</h3>
+                    <code class="small">@facility.Id</code>
                     <span class="badge-soft">@facility.Category</span>
                     <span class="@(facility.Status == FacilityStatus.Available ? "badge-soft" : "badge-warn")">@facility.Status</span>
                 </div>
@@ -76,6 +77,7 @@
                         <table class="table mb-0 align-middle">
                             <thead>
                                 <tr>
+                                    <th>ID</th>
                                     <th>Item</th>
                                     <th>Qty</th>
                                     <th>Notes</th>
@@ -86,6 +88,7 @@
                             @foreach (var item in items)
                             {
                                 <tr>
+                                    <td><code>@item.Id</code></td>
                                     <td>@item.Name</td>
                                     <td>@item.Quantity</td>
                                     <td class="small muted">@item.Notes</td>

@@ -10,7 +10,7 @@
 <section class="section">
     <div class="container" style="max-width:860px">
         <div class="section-head">
-            <h2>Booking #@Model.Id</h2>
+            <h2>Booking <code>@Model.Id</code></h2>
             <p class="muted mb-0">@Model.Facility?.Name · @Model.StartUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm") – @Model.EndUtc.ToLocalTime().ToString("HH:mm")</p>
         </div>
         <div class="panel">

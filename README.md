@@ -82,7 +82,7 @@ Domain entities use human-readable string primary keys: **first letter + zero-pa
 | L | AuditLog |
 | Y | SystemSetting |
 
-**Migration note:** Existing LocalDB/SQL Server databases that still use integer PKs are detected at startup and **recreated** (seed data reapplied). Drop the `KotaPermaiClubhouse` database manually if you need a forced clean seed.
+**Migration note (data risk):** Domain PKs on current `master` are already `nvarchar` prefixed codes. LocalDB/SQL Server databases that still use **integer** PKs are detected at startup and **recreated** (all rows dropped, then demo seed reapplied). That preserves the schema but **does not map old integer rows into prefixed IDs** — export anything you care about before upgrading those legacy DBs. AspNetUsers keep Identity’s string key: new accounts get `M####` / `S####` / `A####` at create time; login is unchanged. Business invoice numbers (`INV-…`, `MEM-…`, `EQ-…`) remain separate from invoice primary keys (`N####`).
 
 ## Run
 

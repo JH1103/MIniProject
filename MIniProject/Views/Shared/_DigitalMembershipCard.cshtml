@@ -28,7 +28,7 @@
                 <div class="digital-card__plan">@Model.Plan.Name</div>
                 <div class="digital-card__name">@Model.FullName</div>
                 <div class="digital-card__meta">
-                    <span>Member ID · @Model.UserId[..Math.Min(8, Model.UserId.Length)].ToUpperInvariant()</span>
+                    <span>Member ID · @Model.UserId.ToUpperInvariant()</span>
                     <span>Valid to @Model.ValidUntil.ToString("dd MMM yyyy")</span>
                 </div>
                 <div class="digital-card__hint">Tap to flip for QR</div>

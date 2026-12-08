@@ -15,6 +15,10 @@
             <div asp-validation-summary="ModelOnly" class="text-danger"></div>
             <div class="row g-3">
                 <div class="col-md-6">
+                    <label class="form-label">Member ID</label>
+                    <input class="form-control is-readonly" value="@Model.Id" readonly tabindex="-1" />
+                </div>
+                <div class="col-md-6">
                     <label asp-for="FullName" class="form-label"></label>
                     <input asp-for="FullName" class="form-control is-readonly" readonly tabindex="-1" />
                 </div>

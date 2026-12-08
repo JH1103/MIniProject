@@ -19,6 +19,7 @@ public class PaymentReceiptDocument
     public string ReceiptNumber { get; set; } = string.Empty;
     public string PaymentReference { get; set; } = string.Empty;
     public string InvoiceNumber { get; set; } = string.Empty;
+    public string InvoiceId { get; set; } = string.Empty;
     public DateTime PaidAtLocal { get; set; }
     public string MemberName { get; set; } = string.Empty;
     public string MemberId { get; set; } = string.Empty;
@@ -35,7 +36,9 @@ public class RefundReceiptDocument
 {
     public string ClubName { get; set; } = "Kota Permai Golf & Country Club";
     public string RefundReference { get; set; } = string.Empty;
+    public string RefundId { get; set; } = string.Empty;
     public string InvoiceNumber { get; set; } = string.Empty;
+    public string InvoiceId { get; set; } = string.Empty;
     public string OriginalPaymentReference { get; set; } = string.Empty;
     public decimal OriginalInvoiceAmount { get; set; }
     public decimal RefundAmount { get; set; }
@@ -87,6 +90,11 @@ public class ReceiptPdfService
                             left.Item().Text(doc.PaymentReference).FontSize(10);
                             left.Item().PaddingTop(6).Text("Invoice number").FontSize(8).FontColor(Colors.Grey.Darken1);
                             left.Item().Text(doc.InvoiceNumber).FontSize(10);
+                            if (!string.IsNullOrWhiteSpace(doc.InvoiceId))
+                            {
+                                left.Item().PaddingTop(6).Text("Invoice ID").FontSize(8).FontColor(Colors.Grey.Darken1);
+                                left.Item().Text(doc.InvoiceId).FontSize(10);
+                            }
                         });
                         row.RelativeItem().Column(right =>
                         {
@@ -210,8 +218,18 @@ public class ReceiptPdfService
                         {
                             left.Item().Text("Refund reference").FontSize(8).FontColor(Colors.Grey.Darken1);
                             left.Item().Text(doc.RefundReference).SemiBold().FontSize(11);
+                            if (!string.IsNullOrWhiteSpace(doc.RefundId))
+                            {
+                                left.Item().PaddingTop(6).Text("Refund ID").FontSize(8).FontColor(Colors.Grey.Darken1);
+                                left.Item().Text(doc.RefundId).FontSize(10);
+                            }
                             left.Item().PaddingTop(6).Text("Original invoice").FontSize(8).FontColor(Colors.Grey.Darken1);
                             left.Item().Text(doc.InvoiceNumber).FontSize(10);
+                            if (!string.IsNullOrWhiteSpace(doc.InvoiceId))
+                            {
+                                left.Item().PaddingTop(6).Text("Invoice ID").FontSize(8).FontColor(Colors.Grey.Darken1);
+                                left.Item().Text(doc.InvoiceId).FontSize(10);
+                            }
                             left.Item().PaddingTop(6).Text("Original payment reference").FontSize(8).FontColor(Colors.Grey.Darken1);
                             left.Item().Text(string.IsNullOrWhiteSpace(doc.OriginalPaymentReference) ? "—" : doc.OriginalPaymentReference)
                                 .FontSize(10);
@@ -405,6 +423,7 @@ public class ReceiptPdfService
             ReceiptNumber = reference,
             PaymentReference = reference,
             InvoiceNumber = invoice.InvoiceNumber,
+            InvoiceId = invoice.Id,
             PaidAtLocal = paidAt,
             MemberName = string.IsNullOrWhiteSpace(member.FullName) ? "Member" : member.FullName,
             MemberId = member.Id,

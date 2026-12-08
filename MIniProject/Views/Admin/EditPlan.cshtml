@@ -15,6 +15,10 @@
             @* Plain hidden — asp-for="Id" emits data-val-required and blocks create (empty id) silently. *@
             <input type="hidden" name="Id" value="@Model.Id" />
             <div asp-validation-summary="All" class="text-danger mb-3"></div>
+            @if (!string.IsNullOrEmpty(Model.Id))
+            {
+                <p class="small muted mb-3">Plan ID: <code>@Model.Id</code></p>
+            }
 
             <div class="row g-3">
                 <div class="col-md-6">

@@ -58,6 +58,7 @@
             <div class="facility-booking-card__body">
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                     <h2 class="h4 mb-0 text-white">@Model.Name</h2>
+                    <code class="small text-white-50">@Model.Id</code>
                     @if (Model.BookingMode == BookingMode.ApprovalRequired)
                     {
                         <span class="badge-soft facility-booking-card__badge">Staff Approval Required</span>

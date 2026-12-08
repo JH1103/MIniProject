@@ -9,6 +9,13 @@
         <div class="section-head">
             <h2>Welcome, @Model.User.FullName</h2>
             <p class="muted mb-0">
+                Member ID: <code>@Model.User.Id</code>
+                @if (Model.Subscription is not null)
+                {
+                    <span class="ms-2">Subscription: <code>@Model.Subscription.Id</code></span>
+                }
+            </p>
+            <p class="muted mb-0">
                 Membership:
                 @if (plan is not null)
                 {
@@ -39,11 +46,12 @@
                     {
                         <div class="table-responsive">
                             <table class="table mb-0">
-                                <thead><tr><th>Facility</th><th>When</th><th>Status</th><th></th></tr></thead>
+                                <thead><tr><th>ID</th><th>Facility</th><th>When</th><th>Status</th><th></th></tr></thead>
                                 <tbody>
                                 @foreach (var booking in Model.UpcomingBookings)
                                 {
                                     <tr>
+                                        <td><code>@booking.Id</code></td>
                                         <td>@booking.Facility?.Name</td>
                                         <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
                                         <td><span class="badge-soft">@booking.Status</span></td>
@@ -68,11 +76,12 @@
                     {
                         <div class="table-responsive">
                             <table class="table mb-0">
-                                <thead><tr><th>Facility</th><th>When</th><th>Status</th><th></th></tr></thead>
+                                <thead><tr><th>ID</th><th>Facility</th><th>When</th><th>Status</th><th></th></tr></thead>
                                 <tbody>
                                 @foreach (var booking in Model.BookingHistory)
                                 {
                                     <tr>
+                                        <td><code>@booking.Id</code></td>
                                         <td>@booking.Facility?.Name</td>
                                         <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
                                         <td><span class="badge-soft">@booking.Status</span></td>
@@ -101,6 +110,7 @@
                             @foreach (var rental in Model.EquipmentRentals)
                             {
                                 <li class="mb-2">
+                                    <code class="small">@rental.Id</code>
                                     <a asp-controller="EquipmentRentals" asp-action="Details" asp-route-id="@rental.Id">
                                         @(rental.InventoryItem?.Name ?? "Equipment") × @rental.Quantity
                                     </a>
@@ -134,7 +144,7 @@
                     @foreach (var invoice in Model.Invoices.Take(5))
                     {
                         <div class="d-flex justify-content-between gap-2 py-2 border-bottom">
-                            <span>@invoice.InvoiceNumber</span>
+                            <span><code>@invoice.Id</code> · @invoice.InvoiceNumber</span>
                             <span>
                                 MYR @invoice.Amount.ToString("N2") · @invoice.Status
                                 @if (invoice.Status is InvoiceStatus.Refunded or InvoiceStatus.PartiallyRefunded or InvoiceStatus.Paid)
@@ -160,7 +170,7 @@
                                         {
                                             <text>MYR @refund.Amount.ToString("N2") · @PaymentService.FormatRefundStatus(refund.Status)</text>
                                         }
-                                        <div class="small muted">@(refund.Invoice?.InvoiceNumber ?? refund.Id)</div>
+                                        <div class="small muted"><code>@refund.Id</code> · @(refund.Invoice?.InvoiceNumber ?? "—")</div>
                                     </span>
                                     <span>
                                         @if (refund.Status == RefundStatus.Completed)

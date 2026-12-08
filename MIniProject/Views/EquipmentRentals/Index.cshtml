@@ -68,7 +68,7 @@
                         @foreach (var rental in Model)
                         {
                             <tr>
-                                <td>@rental.Id</td>
+                                <td><code>@rental.Id</code></td>
                                 @if (isStaff)
                                 {
                                     <td>@rental.Member?.FullName</td>
