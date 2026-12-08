@@ -6,7 +6,10 @@
 }
 
 <section class="section">
-    <div class="container">
+    <div class="container" data-page-search-scope>
+        <div class="admin-search-empty panel mb-3" data-page-search-empty hidden role="status">
+            <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+        </div>
         <div class="section-head">
             <h2>Member membership plans</h2>
             <p class="muted mb-0">Staff can view plans and member subscriptions only. Creating, editing or deleting plans is restricted to administrators.</p>
@@ -28,7 +31,7 @@
                 <div class="row g-3">
                     @foreach (var plan in plans)
                     {
-                        <div class="col-md-4">
+                        <div class="col-md-4" data-page-search-item data-page-search-text="@plan.Id @plan.Name @plan.Description">
                             <div class="membership-tier-card h-100">
                                 <div class="small text-uppercase muted">Plan</div>
                                 <strong class="d-block" style="font-size:1.25rem">@plan.Name</strong>
@@ -62,7 +65,7 @@
                     <tbody>
                     @foreach (var sub in subscriptions)
                     {
-                        <tr>
+                        <tr data-page-search-item data-page-search-text="@sub.Id @sub.User?.FullName @sub.User?.Email @sub.MembershipPlan?.Name @sub.Status">
                             <td>
                                 @sub.User?.FullName
                                 <div class="small muted">@sub.User?.Email</div>
@@ -107,7 +110,7 @@
                     <tbody>
                     @foreach (var member in members)
                     {
-                        <tr>
+                        <tr data-page-search-item data-page-search-text="@member.Id @member.FullName @member.Email @member.MembershipStatus">
                             <td>@member.FullName</td>
                             <td>@member.Email</td>
                             <td><span class="badge-soft">@member.MembershipStatus</span></td>

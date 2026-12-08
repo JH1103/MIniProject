@@ -8,7 +8,10 @@
 }
 
 <section class="section">
-    <div class="container" style="max-width:960px">
+    <div class="container" style="max-width:960px" data-page-search-scope>
+        <div class="admin-search-empty panel mb-3" data-page-search-empty hidden role="status">
+            <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+        </div>
         <div class="section-head">
             <h2>Facility inventory</h2>
             <p class="muted mb-0">Choose a facility to see its inventory, add stock to equipment it already has and update item condition. Creating new inventory items, editing names, deleting inventory and managing facilities are restricted to administrators.</p>
@@ -87,7 +90,7 @@
                             <tbody>
                             @foreach (var item in items)
                             {
-                                <tr>
+                                <tr data-page-search-item data-page-search-text="@item.Id @item.Name @item.Notes @item.Condition @facility.Name">
                                     <td><code>@item.Id</code></td>
                                     <td>@item.Name</td>
                                     <td>@item.Quantity</td>

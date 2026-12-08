@@ -105,10 +105,11 @@
                 <h2>Featured facilities</h2>
                 <p class="muted mb-0">Sports courts, Olympic lap pool, gym, driving range and Permai Ballroom — ready to reserve online.</p>
             </div>
-            <div class="facility-grid">
+            <div class="facility-grid" data-page-search-scope>
                 @foreach (var facility in Model)
                 {
-                    <a class="facility-tile" asp-controller="Facilities" asp-action="Details" asp-route-id="@facility.Id">
+                    <a class="facility-tile" asp-controller="Facilities" asp-action="Details" asp-route-id="@facility.Id"
+                       data-page-search-item data-page-search-text="@facility.Id @facility.Name @facility.Category">
                         <img src="@(facility.ImageUrl ?? "/images/facility-ballroom.jpg")" alt="@facility.Name" />
                         <div class="facility-tile__body">
                             <h3 class="h5 mb-2">@facility.Name</h3>

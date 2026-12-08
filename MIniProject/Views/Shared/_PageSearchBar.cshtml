@@ -1,0 +1,33 @@
+@{
+    var inputId = ViewData["PageSearchInputId"] as string ?? "page-search-input";
+    var placeholder = ViewData["PageSearchPlaceholder"] as string
+        ?? "Search pages, names, or IDs (B0001, F0001…)";
+    var label = ViewData["PageSearchLabel"] as string ?? "Search clubhouse records";
+    var tab = ViewData["PageSearchTab"] as string;
+    var mode = ViewData["PageSearchMode"] as string ?? "auto";
+    var extraClass = ViewData["PageSearchClass"] as string ?? "";
+}
+<div class="admin-search page-search @extraClass"
+     data-page-search
+     data-page-search-mode="@mode"
+     @(string.IsNullOrEmpty(tab) ? null : $"data-admin-search-tab={tab}")>
+    <label class="visually-hidden" for="@inputId">@label</label>
+    <div class="admin-search__control">
+        <input type="search"
+               id="@inputId"
+               class="form-control admin-search__input"
+               name="q"
+               placeholder="@placeholder"
+               autocomplete="off"
+               enterkeyhint="search"
+               spellcheck="false"
+               maxlength="80"
+               data-page-search-input
+               aria-describedby="@inputId-status @inputId-results" />
+        <button type="button" class="admin-search__clear" data-page-search-clear hidden aria-label="Clear search">
+            <span aria-hidden="true">&times;</span>
+        </button>
+    </div>
+    <p class="admin-search__status" id="@inputId-status" data-page-search-status aria-live="polite"></p>
+    <div class="page-search-results" id="@inputId-results" data-page-search-results hidden role="listbox" aria-label="Search results"></div>
+</div>

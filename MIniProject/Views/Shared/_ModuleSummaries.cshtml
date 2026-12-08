@@ -18,10 +18,22 @@
     var paired = filter.ShowSummaries && filter.ShowCharts;
 }
 
-<div class="module-rows">
+<div class="module-rows" data-page-search-scope>
+    <div class="admin-search-empty panel mb-3" data-page-search-empty hidden role="status">
+        <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+    </div>
     @foreach (var moduleNumber in filter.SelectedModules)
     {
-        <div class="module-row @(paired ? "module-row--paired" : "")" data-module="@moduleNumber">
+        var moduleLabel = moduleNumber switch
+        {
+            1 => "Bookings",
+            2 => "Facilities",
+            3 => "Membership",
+            4 => "Check-in",
+            5 => "Payments",
+            _ => $"Module {moduleNumber}"
+        };
+        <div class="module-row @(paired ? "module-row--paired" : "")" data-module="@moduleNumber" data-page-search-item data-page-search-text="@moduleNumber @moduleLabel module report">
             @if (filter.ShowSummaries && cards.TryGetValue(moduleNumber, out var card))
             {
                 <div class="module-row__summary">

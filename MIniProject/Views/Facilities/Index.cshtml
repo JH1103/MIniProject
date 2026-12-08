@@ -82,11 +82,16 @@
         }
         else
         {
-            <div class="facility-grid">
+            <div class="facility-grid" data-page-search-scope>
+                <div class="admin-search-empty panel w-100" data-page-search-empty hidden role="status">
+                    <p class="mb-0 page-search__status--error" data-page-search-empty-text>No results found.</p>
+                </div>
                 @foreach (var facility in Model)
                 {
                     var isApproval = facility.BookingMode == BookingMode.ApprovalRequired;
-                    <article class="facility-tile">
+                    <article class="facility-tile"
+                             data-page-search-item
+                             data-page-search-text="@facility.Id @facility.Name @facility.Category @facility.Description">
                         <a class="facility-tile__link" asp-action="Details" asp-route-id="@facility.Id">
                             <div class="facility-tile__media">
                                 <img src="@(facility.ImageUrl ?? "/images/facility-ballroom.jpg")" alt="@facility.Name" />
