@@ -293,7 +293,7 @@ public class HomeController : Controller
             ("bookings", _) => "Booking",
             ("facilities", _) => "Facility",
             ("equipmentrentals", _) => "Equipment rental",
-            ("payments", "receipt") => "Receipt",
+            ("payments", "receipt") => "Payment receipt",
             ("payments", "refundreceipt") => "Refund receipt",
             ("payments", _) => "Payment",
             ("membership", _) => "Membership record",

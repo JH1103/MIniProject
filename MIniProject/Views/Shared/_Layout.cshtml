@@ -238,7 +238,23 @@
 
     @if (TempData["Success"] is string success)
     {
-        <div class="container mt-3"><div class="alert alert-success flash">@success</div></div>
+        var receiptInvoiceId = TempData["ReceiptDownloadInvoiceId"] as string;
+        var refundReceiptId = TempData["RefundReceiptDownloadId"] as string;
+        <div class="container mt-3">
+            <div class="alert alert-success flash d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>@success</span>
+                <span class="d-flex flex-wrap gap-2">
+                    @if (!string.IsNullOrWhiteSpace(receiptInvoiceId))
+                    {
+                        <a class="btn btn-sm btn-primary" asp-controller="Payments" asp-action="Receipt" asp-route-id="@receiptInvoiceId">Download receipt</a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(refundReceiptId))
+                    {
+                        <a class="btn btn-sm btn-primary" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refundReceiptId">Download refund receipt</a>
+                    }
+                </span>
+            </div>
+        </div>
     }
     @if (TempData["Warning"] is string warning)
     {

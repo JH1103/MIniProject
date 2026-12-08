@@ -766,7 +766,7 @@
                                         }
                                         @if (refund.Status == RefundStatus.Completed)
                                         {
-                                            <a class="small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">View refund receipt</a>
+                                            <a class="small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">Download refund receipt</a>
                                         }
                                     </div>
                                     @if (refund.Status is RefundStatus.Pending or RefundStatus.Approved)

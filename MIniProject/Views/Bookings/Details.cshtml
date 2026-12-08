@@ -80,7 +80,10 @@
                     Invoice <code>@Model.Invoice.InvoiceNumber</code>
                     · MYR @Model.Invoice.Amount.ToString("N2")
                     · <span class="badge-soft">@Model.Invoice.Status</span>
-                    <a class="ms-2 small" asp-controller="Payments" asp-action="Receipt" asp-route-id="@Model.Invoice.Id">View receipt</a>
+                    @if (Model.Invoice.Status is InvoiceStatus.Paid or InvoiceStatus.Refunded or InvoiceStatus.PartiallyRefunded)
+                    {
+                        <a class="ms-2 small" asp-controller="Payments" asp-action="Receipt" asp-route-id="@Model.Invoice.Id">Download receipt</a>
+                    }
                 </p>
                 @if (refunds.Any())
                 {
@@ -97,7 +100,7 @@
                                 }
                                 @if (refund.Status == RefundStatus.Completed)
                                 {
-                                    <a class="ms-1 small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">Refund receipt</a>
+                                    <a class="ms-1 small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">Download refund receipt</a>
                                 }
                             </li>
                         }

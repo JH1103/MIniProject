@@ -72,6 +72,7 @@ builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<FacilityOperationsService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<ReportPdfService>();
+builder.Services.AddScoped<ReceiptPdfService>();
 builder.Services.AddScoped<PrefixedIdGenerator>();
 builder.Services.AddControllersWithViews();
 

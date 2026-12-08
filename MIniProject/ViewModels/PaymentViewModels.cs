@@ -75,13 +75,3 @@ public class PaymentHistoryItem
     public string? RefundId { get; set; }
     public bool IsCredit { get; set; }
 }
-
-public class RefundReceiptViewModel
-{
-    public RefundRequest Refund { get; set; } = null!;
-    public Invoice Invoice { get; set; } = null!;
-    public string MemberName { get; set; } = string.Empty;
-    public string MemberEmail { get; set; } = string.Empty;
-    public string ApprovedByName { get; set; } = "Administrator";
-    public string ApprovedByEmail { get; set; } = string.Empty;
-}
