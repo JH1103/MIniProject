@@ -64,6 +64,7 @@ public class MemberDashboardViewModel
     public List<Booking> BookingHistory { get; set; } = [];
     public List<EquipmentRental> EquipmentRentals { get; set; } = [];
     public List<Invoice> Invoices { get; set; } = [];
+    public List<RefundRequest> RecentRefunds { get; set; } = [];
 }
 
 /// <summary>Digital membership QR card shown on the member welcome home page.</summary>

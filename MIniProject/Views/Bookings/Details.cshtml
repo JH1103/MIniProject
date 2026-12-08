@@ -1,6 +1,10 @@
 @model Booking
 @{
     ViewData["Title"] = $"Booking #{Model.Id}";
+    var cancelConfirmMessage = ViewBag.CancelConfirmMessage as string
+        ?? "Cancel booking? This cannot be undone. Paid bookings may generate a refund per club policy.";
+    var refunds = Model.Invoice?.Refunds?.OrderByDescending(r => r.RequestedAt).ToList()
+        ?? new List<RefundRequest>();
 }
 
 <section class="section">
@@ -68,6 +72,38 @@
                     }
                 </ul>
             }
+            @if (Model.Invoice is not null)
+            {
+                <hr />
+                <h3 class="h6 mb-2">Invoice &amp; refunds</h3>
+                <p class="mb-2">
+                    Invoice <code>@Model.Invoice.InvoiceNumber</code>
+                    · MYR @Model.Invoice.Amount.ToString("N2")
+                    · <span class="badge-soft">@Model.Invoice.Status</span>
+                    <a class="ms-2 small" asp-controller="Payments" asp-action="Receipt" asp-route-id="@Model.Invoice.Id">View receipt</a>
+                </p>
+                @if (refunds.Any())
+                {
+                    <ul class="mb-0">
+                        @foreach (var refund in refunds)
+                        {
+                            <li>
+                                Refund <code>@refund.Id</code>
+                                · MYR @refund.Amount.ToString("N2")
+                                · <span class="@(refund.Status == RefundStatus.Rejected ? "badge-warn" : "badge-soft")">@PaymentService.FormatRefundStatus(refund.Status)</span>
+                                @if (refund.Status == RefundStatus.Rejected && !string.IsNullOrWhiteSpace(refund.Reason))
+                                {
+                                    <span class="small muted">· @refund.Reason</span>
+                                }
+                                @if (refund.Status == RefundStatus.Completed)
+                                {
+                                    <a class="ms-1 small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">Refund receipt</a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            }
             <div class="d-flex flex-wrap gap-2 mt-3">
                 @if (Model.Invoice is not null && Model.Invoice.Status == InvoiceStatus.Unpaid)
                 {
@@ -79,7 +115,7 @@
                     <form asp-action="Cancel" method="post"
                           data-confirm
                           data-confirm-title="Cancel booking?"
-                          data-confirm-message="Cancel booking @Model.Id? This cannot be undone. Paid bookings may generate a refund per club policy."
+                          data-confirm-message="@cancelConfirmMessage"
                           data-confirm-label="Cancel booking">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.Id" />
@@ -92,7 +128,7 @@
                     <form asp-action="Cancel" method="post"
                           data-confirm
                           data-confirm-title="Cancel booking?"
-                          data-confirm-message="Cancel booking @Model.Id? This cannot be undone. Paid bookings may generate a refund per club policy."
+                          data-confirm-message="@cancelConfirmMessage"
                           data-confirm-label="Cancel booking">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@Model.Id" />

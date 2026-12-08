@@ -746,14 +746,24 @@
                         {
                             @foreach (var refund in refunds)
                             {
+                                var memberName = refund.Invoice?.User?.FullName ?? "member";
+                                var invoiceLabel = refund.Invoice?.InvoiceNumber ?? refund.Id;
+                                var bookingLabel = refund.Invoice?.BookingId;
+                                var refundTarget = bookingLabel is not null
+                                    ? $"invoice {invoiceLabel} / booking {bookingLabel}"
+                                    : $"invoice {invoiceLabel}";
                                 <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom"
                                      data-admin-search-item
                                      data-admin-kind="refund"
                                      data-refund-status="@refund.Status">
                                     <div>
-                                        <strong>@refund.Invoice?.InvoiceNumber</strong>
-                                        <div class="small muted">MYR @refund.Amount.ToString("N2") · @refund.Status</div>
+                                        <strong>@invoiceLabel</strong>
+                                        <div class="small muted">@memberName · MYR @refund.Amount.ToString("N2") · @PaymentService.FormatRefundStatus(refund.Status)</div>
                                         <div class="small muted">@refund.Reason</div>
+                                        @if (bookingLabel is not null)
+                                        {
+                                            <div class="small muted">Booking @bookingLabel</div>
+                                        }
                                         @if (refund.Status == RefundStatus.Completed)
                                         {
                                             <a class="small" asp-controller="Payments" asp-action="RefundReceipt" asp-route-id="@refund.Id">View refund receipt</a>
@@ -762,7 +772,11 @@
                                     @if (refund.Status is RefundStatus.Pending or RefundStatus.Approved)
                                     {
                                         <div class="d-flex gap-1">
-                                            <form asp-action="ProcessRefund" method="post">
+                                            <form asp-action="ProcessRefund" method="post"
+                                                  data-confirm
+                                                  data-confirm-title="Confirm refund?"
+                                                  data-confirm-message="Approve refund of MYR @refund.Amount.ToString("N2") for @memberName (@refundTarget)? The refund will be marked Completed."
+                                                  data-confirm-label="Confirm refund">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@refund.Id" />
                                                 <input type="hidden" name="approve" value="true" />
@@ -771,7 +785,7 @@
                                             <form asp-action="ProcessRefund" method="post"
                                                   data-confirm
                                                   data-confirm-title="Reject refund?"
-                                                  data-confirm-message="Reject refund for invoice @(refund.Invoice?.InvoiceNumber ?? refund.Id) (MYR @refund.Amount.ToString("N2"))? This cannot be undone."
+                                                  data-confirm-message="Reject refund of MYR @refund.Amount.ToString("N2") for @memberName (@refundTarget)? This cannot be undone."
                                                   data-confirm-label="Reject refund">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@refund.Id" />

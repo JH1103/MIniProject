@@ -183,8 +183,8 @@ public class PaymentsController : Controller
         }
 
         ViewBag.Refunds = await _db.RefundRequests
-            .Where(r => r.InvoiceId == id && r.Status == RefundStatus.Completed)
-            .OrderByDescending(r => r.ProcessedAt)
+            .Where(r => r.InvoiceId == id)
+            .OrderByDescending(r => r.ProcessedAt ?? r.RequestedAt)
             .ToListAsync();
 
         return View(invoice!);
@@ -272,6 +272,28 @@ public class PaymentsController : Controller
         var invoices = await query.OrderByDescending(i => i.IssuedAt).ToListAsync();
         var timeline = new List<PaymentHistoryItem>();
 
+        var adminIds = invoices
+            .SelectMany(i => i.Refunds)
+            .Select(r => r.ProcessedByUserId)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct()
+            .ToList();
+        var adminNames = new Dictionary<string, string>();
+        if (adminIds.Count > 0)
+        {
+            var admins = await _db.Users
+                .AsNoTracking()
+                .Where(u => adminIds.Contains(u.Id))
+                .Select(u => new { u.Id, u.FullName, u.Email })
+                .ToListAsync();
+            foreach (var admin in admins)
+            {
+                adminNames[admin.Id] = string.IsNullOrWhiteSpace(admin.FullName)
+                    ? (admin.Email ?? "Administrator")
+                    : admin.FullName;
+            }
+        }
+
         foreach (var invoice in invoices)
         {
             foreach (var payment in invoice.Payments.Where(p => p.Status is PaymentStatus.Completed or PaymentStatus.Refunded))
@@ -285,6 +307,7 @@ public class PaymentsController : Controller
                              (string.IsNullOrWhiteSpace(payment.Reference) ? string.Empty : $" · {payment.Reference}"),
                     Amount = payment.Amount,
                     Status = payment.Status.ToString(),
+                    StatusLabel = payment.Status.ToString(),
                     InvoiceId = invoice.Id,
                     IsCredit = false
                 });
@@ -292,6 +315,28 @@ public class PaymentsController : Controller
 
             foreach (var refund in invoice.Refunds)
             {
+                var detailParts = new List<string>
+                {
+                    invoice.InvoiceNumber,
+                    $"ref {refund.Id}"
+                };
+                if (invoice.BookingId is not null)
+                {
+                    detailParts.Add($"booking {invoice.BookingId}");
+                }
+
+                if (refund.Status == RefundStatus.Completed &&
+                    !string.IsNullOrWhiteSpace(refund.ProcessedByUserId) &&
+                    adminNames.TryGetValue(refund.ProcessedByUserId, out var approvedBy))
+                {
+                    detailParts.Add($"approved by {approvedBy}");
+                }
+
+                if (refund.Status == RefundStatus.Rejected && !string.IsNullOrWhiteSpace(refund.Reason))
+                {
+                    detailParts.Add(refund.Reason);
+                }
+
                 timeline.Add(new PaymentHistoryItem
                 {
                     Type = "Refund",
@@ -299,9 +344,10 @@ public class PaymentsController : Controller
                     Title = refund.Reason.StartsWith("Downgrade", StringComparison.OrdinalIgnoreCase)
                         ? "Membership downgrade refund"
                         : "Refund",
-                    Detail = $"{invoice.InvoiceNumber} · {refund.Status}",
+                    Detail = string.Join(" · ", detailParts),
                     Amount = refund.Amount,
                     Status = refund.Status.ToString(),
+                    StatusLabel = PaymentService.FormatRefundStatus(refund.Status),
                     InvoiceId = invoice.Id,
                     RefundId = refund.Id,
                     IsCredit = true

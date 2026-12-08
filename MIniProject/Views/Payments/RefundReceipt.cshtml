@@ -11,9 +11,9 @@
                 <div>
                     <div class="small text-uppercase muted fw-semibold">Refund receipt</div>
                     <h2 class="h3 mb-1">Refund approved</h2>
-                    <p class="muted mb-0">Invoice @Model.Invoice.InvoiceNumber</p>
+                    <p class="muted mb-0">Invoice @Model.Invoice.InvoiceNumber · Refund ref @Model.Refund.Id</p>
                 </div>
-                <span class="badge-soft">@Model.Refund.Status</span>
+                <span class="badge-soft">@PaymentService.FormatRefundStatus(Model.Refund.Status)</span>
             </div>
 
             <div class="row g-3 mb-3">

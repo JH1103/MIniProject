@@ -8,7 +8,7 @@
         <div class="section-head d-flex flex-wrap justify-content-between align-items-end gap-3">
             <div>
                 <h2>Invoices &amp; payment history</h2>
-                <p class="muted mb-0">Unpaid invoices, completed payments, and approved refunds in one place.</p>
+                <p class="muted mb-0">Unpaid invoices, completed payments, and refund requests in one place.</p>
             </div>
             @if (User.IsInRole(AppRoles.Member))
             {
@@ -119,15 +119,19 @@
                                         <span>MYR @item.Amount.ToString("N2")</span>
                                     }
                                 </td>
-                                <td>@item.Status</td>
+                                <td>@(string.IsNullOrWhiteSpace(item.StatusLabel) ? item.Status : item.StatusLabel)</td>
                                 <td class="text-end text-nowrap">
                                     @if (item.Type == "Refund" && item.RefundId is not null && item.Status == nameof(RefundStatus.Completed))
                                     {
                                         <a asp-action="RefundReceipt" asp-route-id="@item.RefundId">Refund receipt</a>
                                     }
-                                    else if (item.Type == "Refund" && item.Status != nameof(RefundStatus.Completed))
+                                    else if (item.Type == "Refund" && item.Status is nameof(RefundStatus.Pending) or nameof(RefundStatus.Approved))
                                     {
-                                        <span class="muted small">Awaiting admin</span>
+                                        <span class="muted small">Pending admin approval</span>
+                                    }
+                                    else if (item.Type == "Refund" && item.Status == nameof(RefundStatus.Rejected))
+                                    {
+                                        <span class="muted small">Rejected</span>
                                     }
                                     else if (item.InvoiceId is not null)
                                     {

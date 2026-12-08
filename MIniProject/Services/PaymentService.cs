@@ -150,7 +150,12 @@ public class PaymentService
         return 0m;
     }
 
-    public async Task<(bool Ok, string? Error)> RequestRefundAsync(string bookingId, string userId, string reason, bool byClubhouse, CancellationToken ct = default)
+    public async Task<CancelBookingResult> RequestRefundAsync(
+        string bookingId,
+        string userId,
+        string reason,
+        bool byClubhouse,
+        CancellationToken ct = default)
     {
         var booking = await _db.Bookings
             .Include(b => b.Facility)
@@ -159,27 +164,30 @@ public class PaymentService
 
         if (booking is null)
         {
-            return (false, "Booking not found.");
+            return CancelBookingResult.Fail("Booking not found.");
         }
 
         if (!byClubhouse && booking.MemberId != userId)
         {
-            return (false, "You can only cancel your own bookings.");
+            return CancelBookingResult.Fail("You can only cancel your own bookings.");
         }
 
         if (booking.Status is BookingStatus.Cancelled or BookingStatus.Completed)
         {
-            return (false, "Booking cannot be cancelled.");
+            return CancelBookingResult.Fail("Booking cannot be cancelled.");
         }
 
         var settings = await _db.SystemSettings.ToListAsync(ct);
-        var refundAmount = booking.Invoice?.Status == InvoiceStatus.Paid
+        var halfHours = int.Parse(settings.FirstOrDefault(s => s.Key == "RefundHalfHours")?.Value ?? "24");
+        var invoiceWasPaid = booking.Invoice?.Status == InvoiceStatus.Paid;
+        var refundAmount = invoiceWasPaid
             ? CalculateRefundAmount(booking, settings, byClubhouse)
             : 0m;
 
         booking.Status = BookingStatus.Cancelled;
         booking.CancelledAt = DateTime.UtcNow;
 
+        RefundStatus? createdRefundStatus = null;
         if (booking.Invoice is not null)
         {
             if (booking.Invoice.Status is InvoiceStatus.Unpaid or InvoiceStatus.Overdue)
@@ -188,12 +196,15 @@ public class PaymentService
             }
             else if (refundAmount > 0)
             {
+                // Member cancels → Pending (needs admin Approve). Staff/Admin cancels → Approved
+                // (still needs one admin Approve click to mark Completed + flip payment status).
+                createdRefundStatus = byClubhouse ? RefundStatus.Approved : RefundStatus.Pending;
                 _db.RefundRequests.Add(new RefundRequest
                 {
                     InvoiceId = booking.Invoice.Id,
                     Amount = refundAmount,
                     Reason = reason,
-                    Status = byClubhouse ? RefundStatus.Approved : RefundStatus.Pending
+                    Status = createdRefundStatus.Value
                 });
 
                 if (byClubhouse)
@@ -219,6 +230,34 @@ public class PaymentService
         }
 
         await _db.SaveChangesAsync(ct);
-        return (true, null);
+        return new CancelBookingResult
+        {
+            Ok = true,
+            InvoiceWasPaid = invoiceWasPaid,
+            RefundAmount = refundAmount,
+            RefundStatus = createdRefundStatus,
+            NoRefundWithinHours = invoiceWasPaid && refundAmount <= 0 ? halfHours : null
+        };
     }
+
+    public static string FormatRefundStatus(RefundStatus status) => status switch
+    {
+        RefundStatus.Pending or RefundStatus.Approved => "Pending admin approval",
+        RefundStatus.Rejected => "Rejected",
+        RefundStatus.Completed => "Completed",
+        _ => status.ToString()
+    };
+}
+
+/// <summary>Outcome of cancelling a booking (and optionally creating a refund request).</summary>
+public sealed class CancelBookingResult
+{
+    public bool Ok { get; init; }
+    public string? Error { get; init; }
+    public bool InvoiceWasPaid { get; init; }
+    public decimal RefundAmount { get; init; }
+    public RefundStatus? RefundStatus { get; init; }
+    public int? NoRefundWithinHours { get; init; }
+
+    public static CancelBookingResult Fail(string error) => new() { Ok = false, Error = error };
 }

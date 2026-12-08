@@ -67,7 +67,10 @@ public class PaymentHistoryItem
     public string Title { get; set; } = string.Empty;
     public string Detail { get; set; } = string.Empty;
     public decimal Amount { get; set; }
+    /// <summary>Raw status name (e.g. Completed) used for logic.</summary>
     public string Status { get; set; } = string.Empty;
+    /// <summary>Member-facing label (e.g. Pending admin approval).</summary>
+    public string StatusLabel { get; set; } = string.Empty;
     public string? InvoiceId { get; set; }
     public string? RefundId { get; set; }
     public bool IsCredit { get; set; }

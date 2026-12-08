@@ -61,7 +61,12 @@ public class AdminController : Controller
             .OrderByDescending(i => i.IssuedAt)
             .Take(30)
             .ToListAsync();
-        ViewBag.Refunds = await _db.RefundRequests.Include(r => r.Invoice).OrderByDescending(r => r.RequestedAt).Take(20).ToListAsync();
+        ViewBag.Refunds = await _db.RefundRequests
+            .Include(r => r.Invoice!).ThenInclude(i => i!.User)
+            .Include(r => r.Invoice!).ThenInclude(i => i!.Booking)
+            .OrderByDescending(r => r.RequestedAt)
+            .Take(20)
+            .ToListAsync();
         ViewBag.Settings = await _db.SystemSettings.OrderBy(s => s.Key).ToListAsync();
         ViewBag.AuditLogs = await _db.AuditLogs.OrderByDescending(a => a.CreatedAt).Take(40).ToListAsync();
         return View();
@@ -542,6 +547,7 @@ public class AdminController : Controller
             return NotFound();
         }
 
+        // Pending (member cancel) and Approved (staff/admin cancel) both finish on one Approve click.
         if (refund.Status is RefundStatus.Completed or RefundStatus.Rejected)
         {
             TempData["Error"] = "This refund request was already processed.";
@@ -579,7 +585,7 @@ public class AdminController : Controller
         await _db.SaveChangesAsync();
         TempData["Success"] = approve
             ? $"Refund approved (MYR {refund.Amount:N2}). A refund receipt is available for the member."
-            : "Refund rejected.";
+            : $"Refund rejected (MYR {refund.Amount:N2}).";
         return RedirectToAction(nameof(Index), new { tab = "invoices" });
     }
 
