@@ -55,8 +55,25 @@ public static class EntityCodePrefixes
             [SystemSetting] = "SystemSetting",
         };
 
-    public static string Format(string prefix, int number) =>
-        $"{prefix}{number.ToString().PadLeft(NumericWidth, '0')}";
+    /// <summary>
+    /// Formats PREFIX + zero-padded number (min <see cref="NumericWidth"/> digits).
+    /// Values above 9999 widen automatically (e.g. F10000).
+    /// </summary>
+    public static string Format(string prefix, int number)
+    {
+        if (number < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(number), number, "Prefixed IDs start at 1.");
+        }
+
+        var digits = number.ToString();
+        if (digits.Length < NumericWidth)
+        {
+            digits = digits.PadLeft(NumericWidth, '0');
+        }
+
+        return prefix + digits;
+    }
 
     public static bool TryParseNumber(string? id, string prefix, out int number)
     {

@@ -291,7 +291,9 @@ public class PaymentsController : Controller
         {
             ClubName = clubName,
             RefundReference = refund.Id,
+            RefundId = refund.Id,
             InvoiceNumber = refund.Invoice.InvoiceNumber,
+            InvoiceId = refund.Invoice.Id,
             OriginalPaymentReference = originalPayment?.Reference ?? string.Empty,
             OriginalInvoiceAmount = refund.Invoice.Amount,
             RefundAmount = refund.Amount,

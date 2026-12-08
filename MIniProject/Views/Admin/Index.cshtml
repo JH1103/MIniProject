@@ -349,6 +349,7 @@
                         <table class="table mb-0">
                             <thead>
                                 <tr>
+                                    <th>ID</th>
                                     <th>Equipment</th>
                                     <th>Description</th>
                                     <th>Status</th>
@@ -361,7 +362,9 @@
                                 var catalogStatus = equipment.IsActive ? "Active" : "Inactive";
                                 <tr data-admin-search-item
                                     data-admin-kind="equipment"
-                                    data-catalog-status="@catalogStatus">
+                                    data-catalog-status="@catalogStatus"
+                                    data-entity-id="@equipment.Id">
+                                    <td><code>@equipment.Id</code></td>
                                     <td><strong>@equipment.Name</strong></td>
                                     <td class="small muted">@(string.IsNullOrWhiteSpace(equipment.Description) ? "—" : equipment.Description)</td>
                                     <td>
@@ -403,12 +406,14 @@
                              data-admin-kind="facility"
                              data-category="@facility.Category"
                              data-facility-status="@facility.Status"
-                             data-active="@(facility.IsActive ? "true" : "false")">
+                             data-active="@(facility.IsActive ? "true" : "false")"
+                             data-entity-id="@facility.Id">
                         <div class="admin-facility-card__main">
                             <img src="@(facility.ImageUrl ?? "/images/facility-ballroom.jpg")" alt="@facility.Name" />
                             <div class="admin-facility-card__info">
                                 <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
                                     <h3 class="h5 mb-0">@facility.Name</h3>
+                                    <code class="small">@facility.Id</code>
                                     <span class="badge-soft">@facility.Category</span>
                                     <span class="@(facility.Status == FacilityStatus.Available ? "badge-soft" : "badge-warn")">@facility.Status</span>
                                 </div>
@@ -468,7 +473,7 @@
                                     {
                                         <div class="admin-inventory-item">
                                             <strong>@item.Name</strong>
-                                            <div class="small muted">Stock @item.Quantity · @item.Condition</div>
+                                            <div class="small muted"><code>@item.Id</code> · Stock @item.Quantity · @item.Condition</div>
                                         </div>
                                     }
                                 </div>
@@ -500,6 +505,7 @@
                     <table class="table mb-0">
                         <thead>
                             <tr>
+                                <th>ID</th>
                                 <th>Plan</th>
                                 <th>Fee</th>
                                 <th>Benefits</th>
@@ -512,7 +518,9 @@
                         {
                             <tr data-admin-search-item
                                 data-admin-kind="plan"
-                                data-plan="@plan.Name">
+                                data-plan="@plan.Name"
+                                data-entity-id="@plan.Id">
+                                <td><code>@plan.Id</code></td>
                                 <td>
                                     <strong>@plan.Name</strong>
                                     @if (!string.IsNullOrWhiteSpace(plan.Description))
@@ -559,7 +567,7 @@
                 <p class="muted small">Active and recent subscriptions across the clubhouse.</p>
                 <div class="table-responsive">
                     <table class="table mb-0">
-                        <thead><tr><th>Member</th><th>Plan</th><th>Period</th><th>Status</th><th>Auto-renew</th><th></th></tr></thead>
+                        <thead><tr><th>ID</th><th>Member</th><th>Plan</th><th>Period</th><th>Status</th><th>Auto-renew</th><th></th></tr></thead>
                         <tbody>
                         @foreach (var sub in subscriptions)
                         {
@@ -568,10 +576,12 @@
                                 data-admin-kind="subscription"
                                 data-plan="@(sub.MembershipPlan?.Name ?? "")"
                                 data-sub-status="@statusLabel"
-                                data-member-status="@(sub.User?.MembershipStatus.ToString() ?? "")">
+                                data-member-status="@(sub.User?.MembershipStatus.ToString() ?? "")"
+                                data-entity-id="@sub.Id">
+                                <td><code>@sub.Id</code></td>
                                 <td>
                                     @sub.User?.FullName
-                                    <div class="small muted">@sub.User?.Email</div>
+                                    <div class="small muted">@(sub.User?.Id) · @sub.User?.Email</div>
                                 </td>
                                 <td>@sub.MembershipPlan?.Name</td>
                                 <td>@sub.StartDate.ToString("dd MMM yyyy") – @sub.EndDate.ToString("dd MMM yyyy")</td>
@@ -636,13 +646,15 @@
                 <h3 class="h5">Registered accounts</h3>
                 <div class="table-responsive">
                     <table class="table mb-0">
-                        <thead><tr><th>Name</th><th>Email</th><th>Membership status</th><th></th></tr></thead>
+                        <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Membership status</th><th></th></tr></thead>
                         <tbody>
                         @foreach (var member in members)
                         {
                             <tr data-admin-search-item
                                 data-admin-kind="member"
-                                data-member-status="@member.MembershipStatus">
+                                data-member-status="@member.MembershipStatus"
+                                data-entity-id="@member.Id">
+                                <td><code>@member.Id</code></td>
                                 <td>@member.FullName</td>
                                 <td>@member.Email</td>
                                 <td><span class="badge-soft">@member.MembershipStatus</span></td>
@@ -671,7 +683,7 @@
                 <h3 class="h5">All bookings &amp; overrides</h3>
                 <div class="table-responsive">
                     <table class="table mb-0">
-                        <thead><tr><th>Facility</th><th>Member</th><th>When</th><th>Status</th><th>Amount</th><th></th></tr></thead>
+                        <thead><tr><th>ID</th><th>Facility</th><th>Member</th><th>When</th><th>Status</th><th>Amount</th><th></th></tr></thead>
                         <tbody>
                         @foreach (var booking in bookings)
                         {
@@ -680,9 +692,17 @@
                                 data-admin-kind="booking"
                                 data-booking-status="@booking.Status"
                                 data-facility="@(booking.Facility?.Name ?? "")"
-                                data-date="@bookingLocal.ToString("yyyy-MM-dd")">
+                                data-date="@bookingLocal.ToString("yyyy-MM-dd")"
+                                data-entity-id="@booking.Id">
+                                <td><code>@booking.Id</code></td>
                                 <td>@booking.Facility?.Name</td>
-                                <td>@booking.Member?.FullName</td>
+                                <td>
+                                    @booking.Member?.FullName
+                                    @if (booking.Member is not null)
+                                    {
+                                        <div class="small muted"><code>@booking.Member.Id</code></div>
+                                    }
+                                </td>
                                 <td>@bookingLocal.ToString("dd MMM yyyy HH:mm")</td>
                                 <td>@booking.Status</td>
                                 <td>MYR @booking.Amount.ToString("N2")</td>
@@ -716,16 +736,24 @@
                         <h3 class="h5">Invoices</h3>
                         <div class="table-responsive">
                             <table class="table mb-0">
-                                <thead><tr><th>Invoice</th><th>Member</th><th>Amount</th><th>Status</th></tr></thead>
+                                <thead><tr><th>ID</th><th>Invoice</th><th>Member</th><th>Amount</th><th>Status</th></tr></thead>
                                 <tbody>
                                 @foreach (var invoice in invoices)
                                 {
                                     <tr data-admin-search-item
                                         data-admin-kind="invoice"
                                         data-invoice-status="@invoice.Status"
-                                        data-invoice-type="@ResolveInvoiceType(invoice)">
+                                        data-invoice-type="@ResolveInvoiceType(invoice)"
+                                        data-entity-id="@invoice.Id">
+                                        <td><code>@invoice.Id</code></td>
                                         <td>@invoice.InvoiceNumber</td>
-                                        <td>@invoice.User?.FullName</td>
+                                        <td>
+                                            @invoice.User?.FullName
+                                            @if (invoice.User is not null)
+                                            {
+                                                <div class="small muted"><code>@invoice.User.Id</code></div>
+                                            }
+                                        </td>
                                         <td>MYR @invoice.Amount.ToString("N2")</td>
                                         <td>@invoice.Status</td>
                                     </tr>
@@ -755,10 +783,11 @@
                                 <div class="d-flex justify-content-between align-items-start gap-2 py-2 border-bottom"
                                      data-admin-search-item
                                      data-admin-kind="refund"
-                                     data-refund-status="@refund.Status">
+                                     data-refund-status="@refund.Status"
+                                     data-entity-id="@refund.Id">
                                     <div>
-                                        <strong>@invoiceLabel</strong>
-                                        <div class="small muted">@memberName · MYR @refund.Amount.ToString("N2") · @PaymentService.FormatRefundStatus(refund.Status)</div>
+                                        <strong><code>@refund.Id</code></strong>
+                                        <div class="small muted">@invoiceLabel · @memberName · MYR @refund.Amount.ToString("N2") · @PaymentService.FormatRefundStatus(refund.Status)</div>
                                         <div class="small muted">@refund.Reason</div>
                                         @if (bookingLabel is not null)
                                         {
@@ -818,11 +847,11 @@
                         {
                             var label = RefundPolicy.LabelForKey(setting.Key) ?? setting.Key;
                             var description = RefundPolicy.DescriptionForKey(setting.Key);
-                            <form asp-action="UpdateSetting" method="post" class="row g-2 align-items-end mb-2" data-admin-search-item data-admin-kind="setting">
+                            <form asp-action="UpdateSetting" method="post" class="row g-2 align-items-end mb-2" data-admin-search-item data-admin-kind="setting" data-entity-id="@setting.Id">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@setting.Id" />
                                 <div class="col-7">
-                                    <label class="form-label small mb-1">@label <span class="muted">(@setting.Key)</span></label>
+                                    <label class="form-label small mb-1">@label <span class="muted">(@setting.Key · <code>@setting.Id</code>)</span></label>
                                     @if (!string.IsNullOrWhiteSpace(description))
                                     {
                                         <div class="form-text mt-0 mb-1">@description</div>
@@ -847,7 +876,7 @@
                         {
                             <div class="table-responsive">
                                 <table class="table mb-0">
-                                    <thead><tr><th>When</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
+                                    <thead><tr><th>ID</th><th>When</th><th>Action</th><th>Entity</th><th>Actor</th><th>Details</th></tr></thead>
                                     <tbody>
                                     @foreach (var log in audits)
                                     {
@@ -856,10 +885,13 @@
                                             data-admin-kind="audit"
                                             data-action="@log.Action"
                                             data-actor="@(log.UserId ?? "")"
-                                            data-date="@auditLocal.ToString("yyyy-MM-dd")">
+                                            data-date="@auditLocal.ToString("yyyy-MM-dd")"
+                                            data-entity-id="@log.Id">
+                                            <td><code>@log.Id</code></td>
                                             <td>@auditLocal.ToString("dd MMM HH:mm")</td>
                                             <td>@StaffActivityActions.LabelForAuditName(log.Action)</td>
                                             <td>@log.Entity</td>
+                                            <td class="small muted">@(string.IsNullOrWhiteSpace(log.UserId) ? "—" : log.UserId)</td>
                                             <td class="small muted">@log.Details</td>
                                         </tr>
                                     }

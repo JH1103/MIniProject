@@ -52,7 +52,10 @@
                         @foreach (var invoice in Model.UnpaidInvoices)
                         {
                             <tr>
-                                <td><code>@invoice.InvoiceNumber</code></td>
+                                <td>
+                                    <code>@invoice.Id</code>
+                                    <div class="small muted">@invoice.InvoiceNumber</div>
+                                </td>
                                 <td>@invoice.Description</td>
                                 <td>@invoice.IssuedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
                                 <td>@(invoice.DueAt?.ToLocalTime().ToString("dd MMM yyyy") ?? "—")</td>

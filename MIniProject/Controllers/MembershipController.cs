@@ -247,7 +247,7 @@ public class MembershipController : Controller
 
         var invoice = new Invoice
         {
-            InvoiceNumber = $"MEM-{DateTime.UtcNow:yyyyMMdd}-{subscriptionPending.Id:D5}",
+            InvoiceNumber = $"MEM-{DateTime.UtcNow:yyyyMMdd}-{subscriptionPending.Id}",
             UserId = user.Id,
             SubscriptionId = subscriptionPending.Id,
             Amount = Math.Max(0, amountDue),

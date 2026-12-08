@@ -134,8 +134,13 @@ public static class DbSeeder
     }
 
     /// <summary>
-    /// Integer/GUID PKs cannot be altered in place under EnsureCreated.
-    /// If an older schema is detected, drop and recreate so seed data gets PREFIX#### codes.
+    /// Legacy LocalDB databases with integer domain PKs cannot be altered safely in place
+    /// (every FK, Identity-adjacent user reference, and cascade path must be rebuilt).
+    /// Detect int Facilities.Id and recreate so seed data gets PREFIX#### codes.
+    /// <para>
+    /// Risk: this destroys existing rows. Export before upgrading a legacy int-PK database.
+    /// Current string-PK databases are left untouched.
+    /// </para>
     /// </summary>
     private static async Task EnsurePrefixedIdSchemaAsync(ApplicationDbContext db, ILogger logger)
     {
@@ -168,7 +173,7 @@ public static class DbSeeder
             }
             else
             {
-                // Non-SQL Server: probe via EF; int columns will fail this cast on first query after model change.
+                // Non-SQL Server verify DBs are created from the current string-PK model.
                 needsReset = false;
             }
         }
@@ -183,7 +188,8 @@ public static class DbSeeder
         }
 
         logger.LogWarning(
-            "Legacy integer primary keys detected. Recreating database for prefixed string IDs (F0001, B0001, …).");
+            "Legacy integer primary keys detected. Recreating database for prefixed string IDs (F0001, B0001, …). " +
+            "Existing rows are not mapped — back up first if you need the old data.");
         await db.Database.EnsureDeletedAsync();
     }
 
