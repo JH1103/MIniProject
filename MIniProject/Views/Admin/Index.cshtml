@@ -807,13 +807,26 @@
                 <div class="col-lg-5">
                     <div class="panel">
                         <h3 class="h5">Cancellation / refund policy</h3>
-                        @foreach (var setting in settings)
+                        @{
+                            var refundPolicy = RefundPolicy.FromSettings(settings);
+                        }
+                        <p class="small muted mb-3">
+                            Member cancel (paid bookings): @refundPolicy.SummaryText()
+                            Staff/admin cancels still queue a full-amount refund for approval.
+                        </p>
+                        @foreach (var setting in settings.OrderBy(s => s.Key))
                         {
+                            var label = RefundPolicy.LabelForKey(setting.Key) ?? setting.Key;
+                            var description = RefundPolicy.DescriptionForKey(setting.Key);
                             <form asp-action="UpdateSetting" method="post" class="row g-2 align-items-end mb-2" data-admin-search-item data-admin-kind="setting">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@setting.Id" />
                                 <div class="col-7">
-                                    <label class="form-label small mb-1">@setting.Key</label>
+                                    <label class="form-label small mb-1">@label <span class="muted">(@setting.Key)</span></label>
+                                    @if (!string.IsNullOrWhiteSpace(description))
+                                    {
+                                        <div class="form-text mt-0 mb-1">@description</div>
+                                    }
                                     <input class="form-control" name="value" value="@setting.Value" />
                                 </div>
                                 <div class="col-5">
