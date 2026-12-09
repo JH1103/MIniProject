@@ -93,6 +93,12 @@ public class PaymentsController : Controller
             return View(model);
         }
 
+        if (invoice!.Status is InvoiceStatus.Paid or InvoiceStatus.PartiallyRefunded or InvoiceStatus.Refunded)
+        {
+            TempData["Warning"] = "This invoice has already been paid. No second payment was created.";
+            return RedirectAfterPayment(invoice);
+        }
+
         var digits = Regex.Replace(model.CardNumber, @"\D", string.Empty);
         var last4 = digits[^4..];
         var method = $"Card ending {last4}";
@@ -100,6 +106,13 @@ public class PaymentsController : Controller
         var (ok, error, emailWarning) = await _paymentService.PayInvoiceAsync(model.InvoiceId, user.Id, method);
         if (!ok)
         {
+            if (error is not null &&
+                error.Contains("already been paid", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Warning"] = error;
+                return RedirectAfterPayment(invoice);
+            }
+
             TempData["Error"] = error;
             return RedirectToAction(nameof(Pay), new { id = model.InvoiceId });
         }
@@ -154,15 +167,31 @@ public class PaymentsController : Controller
             return Challenge();
         }
 
-        var (authResult, invoice) = await TryGetAuthorizedInvoiceAsync(id);
+        var (authResult, invoice) = await TryGetAuthorizedInvoiceAsync(id, includePayments: true);
         if (authResult is not null)
         {
             return authResult;
         }
 
+        // Idempotent: a second "I have scanned and paid" must not create another payment.
+        if (invoice!.Status is InvoiceStatus.Paid or InvoiceStatus.PartiallyRefunded or InvoiceStatus.Refunded ||
+            invoice.Payments.Any(p => p.Status is PaymentStatus.Completed or PaymentStatus.Refunded))
+        {
+            TempData["Warning"] = "This invoice has already been paid. No second payment was created.";
+            return RedirectAfterPayment(invoice);
+        }
+
         var (ok, error, emailWarning) = await _paymentService.PayInvoiceAsync(id, user.Id, "E-Wallet");
         if (!ok)
         {
+            // Already-paid races surface as a friendly notice rather than a hard error.
+            if (error is not null &&
+                error.Contains("already been paid", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Warning"] = error;
+                return RedirectAfterPayment(invoice);
+            }
+
             TempData["Error"] = error;
             return RedirectToAction(nameof(PayEWallet), new { id });
         }

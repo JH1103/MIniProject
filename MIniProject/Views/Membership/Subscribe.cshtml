@@ -21,7 +21,11 @@
             </p>
         </div>
 
-        <form asp-action="ConfirmSubscribe" method="post" class="panel">
+        <form asp-action="ConfirmSubscribe"
+              method="post"
+              class="panel"
+              data-disable-on-submit
+              data-processing-label="Processing…">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="PlanId" />
 

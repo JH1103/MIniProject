@@ -16,9 +16,19 @@
             <h2>Create equipment rental</h2>
             <p class="muted mb-0">Members only · must link an eligible facility booking · rent multiple equipment types in one submit.</p>
         </div>
-        <form asp-action="Create" method="post" class="panel" id="rentalCreateForm">
+        <form asp-action="Create"
+              method="post"
+              class="panel"
+              id="rentalCreateForm"
+              data-disable-on-submit
+              data-processing-label="Creating…">
             @Html.AntiForgeryToken()
             <div asp-validation-summary="All" class="text-danger mb-3"></div>
+            <div class="alert alert-danger form-error-banner mb-3"
+                 data-form-error-banner
+                 role="alert"
+                 tabindex="-1"
+                 hidden></div>
             <div class="row g-3">
                 <div class="col-12">
                     <label asp-for="BookingId" class="form-label">Linked booking <span class="text-danger">*</span></label>
@@ -77,8 +87,8 @@
                         @for (var i = 0; i < lines.Count; i++)
                         {
                             var selectedId = lines[i].InventoryItemId.ToString();
-                            <div class="rental-line row g-2 align-items-end" data-line-index="@i">
-                                <div class="col-md-7">
+                            <div class="rental-line" data-line-index="@i">
+                                <div class="rental-line__equipment">
                                     <label class="form-label" for="Lines_@(i)__InventoryItemId">Equipment</label>
                                     <select name="Lines[@i].InventoryItemId"
                                             id="Lines_@(i)__InventoryItemId"
@@ -97,7 +107,7 @@
                                     </select>
                                     @Html.ValidationMessage($"Lines[{i}].InventoryItemId", new { @class = "text-danger" })
                                 </div>
-                                <div class="col-md-3">
+                                <div class="rental-line__qty">
                                     <label class="form-label" for="Lines_@(i)__Quantity">Qty</label>
                                     <input name="Lines[@i].Quantity"
                                            id="Lines_@(i)__Quantity"
@@ -109,9 +119,9 @@
                                     @Html.ValidationMessage($"Lines[{i}].Quantity", new { @class = "text-danger" })
                                     <div class="form-text qty-line-hint"></div>
                                 </div>
-                                <div class="col-md-2">
+                                <div class="rental-line__actions">
                                     <button type="button"
-                                            class="btn btn-ghost w-100 remove-rental-line"
+                                            class="btn btn-ghost remove-rental-line"
                                             aria-label="Remove line"
                                             @(lines.Count <= 1 ? "disabled" : null)>Remove</button>
                                 </div>
@@ -121,8 +131,8 @@
                 </div>
 
                 <div class="col-12">
-                    <label class="form-label">Equipment for this facility</label>
-                    <div class="form-control bg-light" id="equipmentGuidance" style="min-height:4.5rem;white-space:pre-wrap">@Model.EquipmentGuidance</div>
+                    <label class="form-label" for="equipmentGuidance">Equipment for this facility</label>
+                    <div class="equipment-guidance" id="equipmentGuidance" role="status" aria-live="polite">@Model.EquipmentGuidance</div>
                     <input type="hidden" asp-for="Notes" id="notesHidden" />
                 </div>
             </div>
@@ -131,7 +141,7 @@
                 After you create the rental you will be taken to pay any outstanding invoice.
             </p>
             <div class="mt-4 d-flex gap-2">
-                <button class="btn btn-primary" type="submit" id="createRentalSubmit">Create &amp; pay</button>
+                <button class="btn btn-primary" type="submit" id="createRentalSubmit" data-disable-on-submit>Create &amp; pay</button>
                 <a class="btn btn-ghost" asp-action="Index">Back</a>
                 <a class="btn btn-ghost" asp-controller="Member" asp-action="Dashboard">My Dashboard</a>
             </div>
@@ -140,14 +150,14 @@
 </section>
 
 <template id="rentalLineTemplate">
-    <div class="rental-line row g-2 align-items-end" data-line-index="__INDEX__">
-        <div class="col-md-7">
+    <div class="rental-line" data-line-index="__INDEX__">
+        <div class="rental-line__equipment">
             <label class="form-label" for="Lines___INDEX____InventoryItemId">Equipment</label>
             <select name="Lines[__INDEX__].InventoryItemId"
                     id="Lines___INDEX____InventoryItemId"
                     class="form-select equipment-line-select"></select>
         </div>
-        <div class="col-md-3">
+        <div class="rental-line__qty">
             <label class="form-label" for="Lines___INDEX____Quantity">Qty</label>
             <input name="Lines[__INDEX__].Quantity"
                    id="Lines___INDEX____Quantity"
@@ -158,8 +168,8 @@
                    value="1" />
             <div class="form-text qty-line-hint"></div>
         </div>
-        <div class="col-md-2">
-            <button type="button" class="btn btn-ghost w-100 remove-rental-line" aria-label="Remove line">Remove</button>
+        <div class="rental-line__actions">
+            <button type="button" class="btn btn-ghost remove-rental-line" aria-label="Remove line">Remove</button>
         </div>
     </div>
 </template>
@@ -392,24 +402,34 @@
     }
     reindexLines();
 
-    if (form && requireBooking) {
+    if (form) {
         form.addEventListener('submit', (e) => {
-            const value = bookingSelect && bookingSelect.value;
-            if (!value) {
-                e.preventDefault();
-                if (bookingSelect && bookingSelect.tagName === 'SELECT') {
-                    bookingSelect.setCustomValidity('Select a facility booking to link before creating a rental.');
-                    bookingSelect.reportValidity();
-                    bookingSelect.setCustomValidity('');
+            if (requireBooking) {
+                const value = bookingSelect && bookingSelect.value;
+                if (!value) {
+                    e.preventDefault();
+                    if (window.KpFormErrors) {
+                        window.KpFormErrors.show(
+                            form,
+                            'Select a facility booking to link before creating a rental.',
+                            { field: bookingSelect && bookingSelect.tagName === 'SELECT' ? bookingSelect : null }
+                        );
+                    }
+                    return;
                 }
-                return;
             }
 
             const rows = linesRoot.querySelectorAll('.rental-line');
             if (!rows.length) {
                 e.preventDefault();
-                alert('Add at least one equipment line.');
+                if (window.KpFormErrors) {
+                    window.KpFormErrors.show(form, 'Add at least one equipment line.');
+                }
             }
+        });
+
+        form.addEventListener('change', () => {
+            if (window.KpFormErrors) window.KpFormErrors.clear(form);
         });
     }
 })();

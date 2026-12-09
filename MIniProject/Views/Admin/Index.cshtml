@@ -809,21 +809,25 @@
                                                   data-confirm
                                                   data-confirm-title="Confirm refund?"
                                                   data-confirm-message="Approve refund of MYR @refund.Amount.ToString("N2") for @memberName (@refundTarget)? The refund will be marked Completed."
-                                                  data-confirm-label="Confirm refund">
+                                                  data-confirm-label="Confirm refund"
+                                                  data-disable-on-submit
+                                                  data-processing-label="Approving…">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@refund.Id" />
                                                 <input type="hidden" name="approve" value="true" />
-                                                <button class="btn btn-sm btn-primary" type="submit">Approve</button>
+                                                <button class="btn btn-sm btn-primary" type="submit" data-disable-on-submit>Approve</button>
                                             </form>
                                             <form asp-action="ProcessRefund" method="post"
                                                   data-confirm
                                                   data-confirm-title="Reject refund?"
                                                   data-confirm-message="Reject refund of MYR @refund.Amount.ToString("N2") for @memberName (@refundTarget)? This cannot be undone."
-                                                  data-confirm-label="Reject refund">
+                                                  data-confirm-label="Reject refund"
+                                                  data-disable-on-submit
+                                                  data-processing-label="Rejecting…">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@refund.Id" />
                                                 <input type="hidden" name="approve" value="false" />
-                                                <button class="btn btn-sm btn-ghost" type="submit">Reject</button>
+                                                <button class="btn btn-sm btn-ghost" type="submit" data-disable-on-submit>Reject</button>
                                             </form>
                                         </div>
                                     }

@@ -161,12 +161,9 @@
   };
 
   const confirmWithFallback = async (config) => {
-    try {
-      ensureDom();
-      return await open(config);
-    } catch (_) {
-      return window.confirm(`${config.title}\n\n${config.message}`);
-    }
+    // Always use the in-page dialog — never fall back to native window.confirm().
+    ensureDom();
+    return open(config);
   };
 
   const findSource = (form, submitter) => {
