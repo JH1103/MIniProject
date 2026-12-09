@@ -11,7 +11,13 @@
             <p class="muted mb-0">Enter your card details to pay MYR @Model.Amount.ToString("N2") for @Model.InvoiceNumber.</p>
         </div>
 
-        <form asp-action="PayCard" method="post" class="panel" autocomplete="off" id="cardPaymentForm">
+        <form asp-action="PayCard"
+              method="post"
+              class="panel"
+              autocomplete="off"
+              id="cardPaymentForm"
+              data-disable-on-submit
+              data-processing-label="Processing payment…">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="InvoiceId" />
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
@@ -68,7 +74,7 @@
             <p class="small muted mt-3 mb-0">Card details are validated for this payment only and are not saved on the server.</p>
 
             <div class="d-flex flex-wrap gap-2 mt-4">
-                <button class="btn btn-primary" type="submit">Pay MYR @Model.Amount.ToString("N2")</button>
+                <button class="btn btn-primary" type="submit" data-disable-on-submit>Pay MYR @Model.Amount.ToString("N2")</button>
                 <a class="btn btn-ghost" asp-action="Pay" asp-route-id="@Model.InvoiceId">Back</a>
             </div>
         </form>

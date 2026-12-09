@@ -27,10 +27,14 @@
             </ol>
         </div>
 
-        <form asp-action="ConfirmEWallet" method="post" class="mt-3 d-flex flex-wrap gap-2">
+        <form asp-action="ConfirmEWallet"
+              method="post"
+              class="mt-3 d-flex flex-wrap gap-2"
+              data-disable-on-submit
+              data-processing-label="Processing…">
             @Html.AntiForgeryToken()
             <input type="hidden" name="id" value="@Model.InvoiceId" />
-            <button class="btn btn-primary" type="submit">I have scanned and paid</button>
+            <button class="btn btn-primary" type="submit" data-disable-on-submit>I have scanned and paid</button>
             <a class="btn btn-ghost" asp-action="Pay" asp-route-id="@Model.InvoiceId">Back</a>
         </form>
     </div>

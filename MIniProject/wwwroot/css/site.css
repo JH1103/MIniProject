@@ -2352,10 +2352,80 @@ body.nav-open .nav-toggle__bar:nth-child(3) {
   gap: 0.75rem;
 }
 .rental-line {
-  padding: 0.75rem 0.85rem;
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(7.5rem, 9rem) auto;
+  gap: 0.65rem 0.85rem;
+  align-items: start;
+  padding: 0.85rem 0.95rem;
   border: 1px solid var(--card-line, rgba(20, 35, 28, 0.12));
   border-radius: 12px;
-  background: rgba(31, 77, 58, 0.04);
+  background: color-mix(in srgb, var(--surface-muted) 70%, transparent);
+}
+.rental-line__equipment,
+.rental-line__qty,
+.rental-line__actions {
+  min-width: 0;
+}
+.rental-line__equipment .equipment-line-select {
+  width: 100%;
+  max-width: 100%;
+}
+.rental-line__qty .qty-line-input {
+  width: 100%;
+  max-width: 100%;
+}
+.rental-line__qty .qty-line-hint {
+  margin-top: 0.35rem;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rental-line__actions {
+  display: flex;
+  align-items: flex-end;
+  padding-top: 1.7rem; /* align with inputs under labels */
+}
+.rental-line__actions .remove-rental-line {
+  white-space: nowrap;
+}
+.equipment-guidance {
+  min-height: 4.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--input-border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--ink);
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+.equipment-guidance:empty::before {
+  content: "Select a linked booking to see equipment for that facility.";
+  color: var(--muted);
+}
+.form-error-banner[hidden] {
+  display: none !important;
+}
+.form-error-banner:focus {
+  outline: 2px solid var(--danger);
+  outline-offset: 2px;
+}
+button.is-processing,
+input.is-processing {
+  opacity: 0.85;
+  cursor: wait;
+}
+@media (max-width: 720px) {
+  .rental-line {
+    grid-template-columns: minmax(0, 1fr) 5.5rem;
+  }
+  .rental-line__actions {
+    grid-column: 1 / -1;
+    padding-top: 0;
+    justify-content: flex-start;
+  }
+  .rental-line__qty .qty-line-input {
+    max-width: 100%;
+  }
 }
 
 /* Equipment rental create: locked schedule fields stay submittable (readonly)

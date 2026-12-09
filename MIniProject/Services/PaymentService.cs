@@ -32,9 +32,26 @@ public class PaymentService
             return (false, "Invoice not found.", null);
         }
 
+        if (invoice.Status is InvoiceStatus.Paid or InvoiceStatus.PartiallyRefunded or InvoiceStatus.Refunded)
+        {
+            return (false, "This invoice has already been paid. No second payment was created.", null);
+        }
+
         if (invoice.Status != InvoiceStatus.Unpaid && invoice.Status != InvoiceStatus.Overdue)
         {
-            return (false, "Invoice is not payable.", null);
+            return (false, "This invoice is no longer payable.", null);
+        }
+
+        // Idempotent guard for concurrent double-submits racing the status check above.
+        var existingPayment = await _db.PaymentTransactions
+            .AsNoTracking()
+            .AnyAsync(
+                p => p.InvoiceId == invoice.Id &&
+                     (p.Status == PaymentStatus.Completed || p.Status == PaymentStatus.Refunded),
+                ct);
+        if (existingPayment)
+        {
+            return (false, "This invoice has already been paid. No second payment was created.", null);
         }
 
         if (invoice.Booking is not null &&
