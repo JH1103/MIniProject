@@ -63,12 +63,13 @@ public static class ReportCsvBuilder
                 Row(sb, "Bookings", filter.Range.IsActive ? $"created {filter.Range.Label}" : "all dates (most recent first)");
                 if (bookingsTruncated)
                     Row(sb, "Note", $"Limited to the {MaxBookingRows:N0} most recent bookings.");
-                Row(sb, "Id", "Facility", "Member", "StartUtc", "EndUtc", "Status", "Amount", "CreatedUtc");
+                Row(sb, "Id", "Facility", "Unit", "Member", "StartUtc", "EndUtc", "Status", "Amount", "CreatedUtc");
                 foreach (var b in bookings)
                 {
                     Row(sb,
                         b.Id,
                         b.Facility?.Name,
+                        BookingUnitDisplay.Format(b) ?? "",
                         b.Member?.FullName,
                         b.StartUtc.ToString("u", CultureInfo.InvariantCulture),
                         b.EndUtc.ToString("u", CultureInfo.InvariantCulture),

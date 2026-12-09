@@ -421,7 +421,7 @@
                                     <span class="@(facility.Status == FacilityStatus.Available ? "badge-soft" : "badge-warn")">@facility.Status</span>
                                 </div>
                                 <div class="admin-facility-card__meta">
-                                    <span>Capacity @facility.Capacity</span>
+                                    <span>Slot capacity @facility.Capacity@(facility.RequiresUnitSelection ? $" · {facility.UnitLabel ?? "Unit"} 1–{facility.Capacity}" : "")</span>
                                     <span>@facility.OpenTime.ToString(@"hh\:mm") – @facility.CloseTime.ToString(@"hh\:mm")</span>
                                     <span>Mode: @(isApproval ? "Staff approval" : "Instant confirmation")</span>
                                     <span class="admin-facility-card__rate">Base rate: MYR @facility.HourlyRate.ToString("N2") / hour</span>
@@ -691,6 +691,7 @@
                         @foreach (var booking in bookings)
                         {
                             var bookingLocal = booking.StartUtc.ToLocalTime();
+                            var bookingUnit = BookingUnitDisplay.Format(booking);
                             <tr data-admin-search-item
                                 data-admin-kind="booking"
                                 data-booking-status="@booking.Status"
@@ -698,7 +699,7 @@
                                 data-date="@bookingLocal.ToString("yyyy-MM-dd")"
                                 data-entity-id="@booking.Id">
                                 <td><code>@booking.Id</code></td>
-                                <td>@booking.Facility?.Name</td>
+                                <td>@BookingUnitDisplay.FormatWithFacility(booking)</td>
                                 <td>
                                     @booking.Member?.FullName
                                     @if (booking.Member is not null)

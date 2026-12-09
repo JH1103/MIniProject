@@ -2,13 +2,15 @@
 @{
     ViewData["Title"] = Model.Name;
     var day = (DateTime)ViewBag.SelectedDate;
-    var slots = ViewBag.Slots as List<(DateTime Start, DateTime End, bool Available, string State)> ?? new();
+    var slots = ViewBag.Slots as List<DaySlotInfo> ?? new();
     var today = DateTime.Today;
     var dates = Enumerable.Range(0, 21).Select(i => today.AddDays(i)).ToList();
     var rateLabel = Model.HourlyRate == 0 ? "Member access" : $"RM {Model.HourlyRate:N0}/hr";
     var slotHours = Math.Max(1, Model.SlotDurationMinutes / 60.0);
     var slotLabel = slotHours % 1 == 0 ? $"{(int)slotHours} hr(s)" : $"{slotHours:0.#} hr(s)";
     var isAdminViewer = User.IsInRole(AppRoles.Administrator);
+    var capacity = Math.Max(1, Model.Capacity);
+    var unitLabel = string.IsNullOrWhiteSpace(Model.UnitLabel) ? "Unit" : Model.UnitLabel;
 }
 
 <section class="section booking-flow">
@@ -72,7 +74,11 @@
                     Hours: @Model.OpenTime.ToString(@"hh\:mm") – @Model.CloseTime.ToString(@"hh\:mm")
                     · Rate: @rateLabel
                     · Slot duration: @slotLabel
-                    · Capacity: @Model.Capacity
+                    · Slot capacity: @capacity
+                    @if (Model.RequiresUnitSelection)
+                    {
+                        <text> · @unitLabel 1–@capacity</text>
+                    }
                 </p>
                 @if (!string.IsNullOrWhiteSpace(Model.Description))
                 {
@@ -105,12 +111,22 @@
             <div class="slot-grid slot-grid--status">
                 @foreach (var slot in slots)
                 {
+                    var timeRange = $"{slot.Start.ToString("HH:mm")} – {slot.End.ToString("HH:mm")}";
+                    var remainingHint = capacity > 1 && slot.Available
+                        ? (Model.RequiresUnitSelection
+                            ? $"{slot.RemainingPlaces} {unitLabel.ToLowerInvariant()}{(slot.RemainingPlaces == 1 ? "" : "s")} left"
+                            : $"{slot.RemainingPlaces} place{(slot.RemainingPlaces == 1 ? "" : "s")} left")
+                        : null;
                     if (slot.Available)
                     {
                         if (isAdminViewer)
                         {
                             <div class="slot is-available" title="Available (view only)">
-                                @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                                @timeRange
+                                @if (remainingHint is not null)
+                                {
+                                    <span class="d-block small">@remainingHint</span>
+                                }
                             </div>
                         }
                         else
@@ -120,15 +136,21 @@
                                asp-route-facilityId="@Model.Id"
                                asp-route-date="@day.ToString("yyyy-MM-dd")"
                                asp-route-start="@slot.Start.ToString("HH:mm")"
-                               asp-route-end="@slot.End.ToString("HH:mm")">
-                                @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                               asp-route-end="@slot.End.ToString("HH:mm")"
+                               title="@(remainingHint ?? "Available")">
+                                @timeRange
+                                @if (remainingHint is not null)
+                                {
+                                    <span class="d-block small">@remainingHint</span>
+                                }
                             </a>
                         }
                     }
                     else if (slot.State == "pending")
                     {
                         <div class="slot is-pending" title="Pending or held">
-                            @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                            @timeRange
+                            <span class="d-block small">Held</span>
                         </div>
                     }
                     else if (slot.State == "booked")
@@ -136,19 +158,21 @@
                         if (isAdminViewer)
                         {
                             <div class="slot is-booked" title="Booked (view only)">
-                                @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                                @timeRange
+                                <span class="d-block small">Booked</span>
                             </div>
                         }
                         else
                         {
-                            <form asp-controller="Bookings" asp-action="JoinWaitingList" method="post" class="slot is-booked">
+                            <form asp-controller="Bookings" asp-action="JoinWaitingList" method="post" class="slot is-booked" title="Booked — click to join waitlist">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="facilityId" value="@Model.Id" />
                                 <input type="hidden" name="date" value="@day.ToString("yyyy-MM-dd")" />
                                 <input type="hidden" name="start" value="@slot.Start.ToString("HH:mm")" />
                                 <input type="hidden" name="end" value="@slot.End.ToString("HH:mm")" />
                                 <button type="submit" class="btn btn-link p-0 text-decoration-none" style="color:inherit">
-                                    @slot.Start.ToString("HH:mm") waitlist
+                                    @timeRange
+                                    <span class="d-block small">Booked</span>
                                 </button>
                             </form>
                         }
@@ -156,7 +180,7 @@
                     else
                     {
                         <div class="slot is-taken">
-                            @slot.Start.ToString("HH:mm") – @slot.End.ToString("HH:mm")
+                            @timeRange
                         </div>
                     }
                 }

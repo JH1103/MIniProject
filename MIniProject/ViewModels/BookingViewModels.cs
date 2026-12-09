@@ -14,6 +14,10 @@ public class BookingCreateViewModel
     public string MembershipPlanName { get; set; } = string.Empty;
     public decimal DiscountPercent { get; set; }
 
+    public int FacilityCapacity { get; set; } = 1;
+    public string? UnitLabel { get; set; }
+    public bool RequiresUnitSelection { get; set; }
+
     [Required, DataType(DataType.Date)]
     public DateTime Date { get; set; } = DateTime.Today;
 
@@ -22,6 +26,9 @@ public class BookingCreateViewModel
 
     [Required]
     public string SlotEnd { get; set; } = string.Empty;
+
+    /// <summary>Court/bay/place number when the facility requires unit selection.</summary>
+    public int? UnitNumber { get; set; }
 
     [StringLength(500)]
     public string? Notes { get; set; }
@@ -42,6 +49,9 @@ public class SlotOption
     public string End { get; set; } = string.Empty;
     public bool Available { get; set; }
     public string State { get; set; } = "available";
+    public int Capacity { get; set; } = 1;
+    public int RemainingPlaces { get; set; }
+    public List<int> TakenUnitNumbers { get; set; } = [];
     public string Label => $"{Start} - {End}";
 }
 

@@ -222,7 +222,7 @@ public class GlobalSearchService
             results.Add(new GlobalSearchResult
             {
                 Title = $"Booking {b.Id}",
-                Subtitle = $"{b.Facility?.Name} · {b.Status}",
+                Subtitle = $"{BookingUnitDisplay.FormatWithFacility(b)} · {b.Status}",
                 Url = $"/Bookings/Details/{b.Id}",
                 Kind = "Booking"
             });
@@ -332,7 +332,7 @@ public class GlobalSearchService
             results.Add(new GlobalSearchResult
             {
                 Title = $"Booking {b.Id}",
-                Subtitle = $"{b.Facility?.Name} · {b.Member?.FullName} · {b.Status}",
+                Subtitle = $"{BookingUnitDisplay.FormatWithFacility(b)} · {b.Member?.FullName} · {b.Status}",
                 Url = $"/Bookings/Details/{b.Id}",
                 Kind = "Booking"
             });

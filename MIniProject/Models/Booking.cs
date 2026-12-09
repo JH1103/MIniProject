@@ -19,6 +19,11 @@ public class Booking
     public DateTime StartUtc { get; set; }
     public DateTime EndUtc { get; set; }
 
+    /// <summary>
+    /// Court/bay/place number when the facility requires unit selection; null for capacity-only facilities.
+    /// </summary>
+    public int? UnitNumber { get; set; }
+
     public BookingStatus Status { get; set; } = BookingStatus.Pending;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
