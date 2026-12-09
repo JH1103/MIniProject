@@ -197,11 +197,19 @@ namespace MIniProject.Data.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<int?>("UnitNumber")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("MemberId");
 
                     b.HasIndex("FacilityId", "StartUtc", "EndUtc");
+
+                    b.HasIndex("FacilityId", "StartUtc", "UnitNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Bookings_Facility_Start_Unit_Active")
+                        .HasFilter("[Status] <> 3 AND [UnitNumber] IS NOT NULL");
 
                     b.ToTable("Bookings");
                 });
@@ -343,11 +351,18 @@ namespace MIniProject.Data.Migrations
                     b.Property<int>("PaymentHoldMinutes")
                         .HasColumnType("int");
 
+                    b.Property<bool>("RequiresUnitSelection")
+                        .HasColumnType("bit");
+
                     b.Property<int>("SlotDurationMinutes")
                         .HasColumnType("int");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<string>("UnitLabel")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.HasKey("Id");
 

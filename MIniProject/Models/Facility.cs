@@ -22,7 +22,18 @@ public class Facility
     [StringLength(300)]
     public string? ImageUrl { get; set; }
 
-    public int Capacity { get; set; }
+    /// <summary>
+    /// Max concurrent active bookings per time slot (courts/bays/places or room exclusivity).
+    /// </summary>
+    [Range(1, 500)]
+    public int Capacity { get; set; } = 1;
+
+    /// <summary>Label for selectable units (Court, Bay, Place). Null/empty when not used.</summary>
+    [StringLength(40)]
+    public string? UnitLabel { get; set; }
+
+    /// <summary>When true, members must pick a unit number from 1..Capacity.</summary>
+    public bool RequiresUnitSelection { get; set; }
 
     [Column(TypeName = "decimal(18,2)")]
     public decimal HourlyRate { get; set; }

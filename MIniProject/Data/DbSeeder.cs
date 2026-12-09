@@ -35,6 +35,7 @@ public static class DbSeeder
             await EnsureEquipmentRentalPickupSchemaAsync(db);
             await EnsureStaffActorAuditSchemaAsync(db);
             await EnsureEquipmentCatalogTableAsync(db);
+            await EnsureFacilitySlotCapacitySchemaAsync(db);
         }
 
         foreach (var role in AppRoles.All)
@@ -383,6 +384,8 @@ public static class DbSeeder
             match.Description = facility.Description;
             match.ImageUrl = facility.ImageUrl;
             match.Capacity = facility.Capacity;
+            match.UnitLabel = facility.UnitLabel;
+            match.RequiresUnitSelection = facility.RequiresUnitSelection;
             match.HourlyRate = facility.HourlyRate;
             match.OpenTime = facility.OpenTime;
             match.CloseTime = facility.CloseTime;
@@ -425,7 +428,8 @@ public static class DbSeeder
             Category = "Banquet",
             Description = "Pillar-less flagship ballroom overlooking the golf course and pool, suitable for weddings, seminars and banquets for up to 350 guests.",
             ImageUrl = "/images/facility-ballroom.jpg",
-            Capacity = 350,
+            Capacity = 1,
+            RequiresUnitSelection = false,
             HourlyRate = 1200m,
             OpenTime = new TimeSpan(9, 0, 0),
             CloseTime = new TimeSpan(23, 0, 0),
@@ -450,7 +454,8 @@ public static class DbSeeder
             Category = "Meeting",
             Description = "Flexible function rooms (Danau 1–4) for meetings, classroom sessions and smaller receptions with golf-course views.",
             ImageUrl = "/images/facility-function-room.jpg",
-            Capacity = 100,
+            Capacity = 1,
+            RequiresUnitSelection = false,
             HourlyRate = 380m,
             OpenTime = new TimeSpan(8, 0, 0),
             CloseTime = new TimeSpan(22, 0, 0),
@@ -475,7 +480,8 @@ public static class DbSeeder
             Category = "Meeting",
             Description = "Private VIP rooms for small meetings or golf day hosts (rooms for 2–4 persons available).",
             ImageUrl = "/images/facility-vip-room.jpg",
-            Capacity = 4,
+            Capacity = 1,
+            RequiresUnitSelection = false,
             HourlyRate = 180m,
             OpenTime = new TimeSpan(8, 0, 0),
             CloseTime = new TimeSpan(22, 0, 0),
@@ -492,9 +498,11 @@ public static class DbSeeder
         {
             Name = "Indoor Badminton Court",
             Category = "Sports",
-            Description = "One of eight indoor badminton courts with non-marking flooring. Racket rental available at the sports counter.",
+            Description = "Ten indoor badminton courts with non-marking flooring. Racket rental available at the sports counter.",
             ImageUrl = "/images/facility-badminton.jpg",
-            Capacity = 8,
+            Capacity = 10,
+            UnitLabel = "Court",
+            RequiresUnitSelection = true,
             HourlyRate = 28m,
             OpenTime = new TimeSpan(7, 0, 0),
             CloseTime = new TimeSpan(22, 0, 0),
@@ -513,7 +521,9 @@ public static class DbSeeder
             Category = "Sports",
             Description = "Fully-lit outdoor tennis court among three courts available for daily member use.",
             ImageUrl = "/images/facility-tennis.jpg",
-            Capacity = 4,
+            Capacity = 3,
+            UnitLabel = "Court",
+            RequiresUnitSelection = true,
             HourlyRate = 45m,
             OpenTime = new TimeSpan(7, 0, 0),
             CloseTime = new TimeSpan(22, 0, 0),
@@ -529,9 +539,11 @@ public static class DbSeeder
         {
             Name = "Squash Court",
             Category = "Sports",
-            Description = "Indoor squash court with glass back wall. Two courts available at the sports complex.",
+            Description = "Indoor squash courts with glass back wall. Three courts available at the sports complex.",
             ImageUrl = "/images/facility-squash.jpg",
-            Capacity = 2,
+            Capacity = 3,
+            UnitLabel = "Court",
+            RequiresUnitSelection = true,
             HourlyRate = 22m,
             OpenTime = new TimeSpan(7, 0, 0),
             CloseTime = new TimeSpan(22, 0, 0),
@@ -548,9 +560,11 @@ public static class DbSeeder
         {
             Name = "Pickleball Court",
             Category = "Sports",
-            Description = "Outdoor pickleball court for members and guests — book a slot at the sports counter online.",
+            Description = "Outdoor pickleball courts for members and guests — book a court (1–3) online.",
             ImageUrl = "/images/facility-pickleball.jpg",
-            Capacity = 4,
+            Capacity = 3,
+            UnitLabel = "Court",
+            RequiresUnitSelection = true,
             HourlyRate = 25m,
             OpenTime = new TimeSpan(7, 0, 0),
             CloseTime = new TimeSpan(21, 0, 0),
@@ -569,6 +583,8 @@ public static class DbSeeder
             Description = "Table tennis tables available for casual play and practice sessions.",
             ImageUrl = "/images/facility-table-tennis.jpg",
             Capacity = 4,
+            UnitLabel = "Table",
+            RequiresUnitSelection = true,
             HourlyRate = 12m,
             OpenTime = new TimeSpan(8, 0, 0),
             CloseTime = new TimeSpan(21, 0, 0),
@@ -586,7 +602,8 @@ public static class DbSeeder
             Category = "Sports",
             Description = "Olympic-sized lap pool for member swimming sessions. Fun pool and children pool are nearby for families.",
             ImageUrl = "/images/facility-swimming-pool.jpg",
-            Capacity = 40,
+            Capacity = 25,
+            RequiresUnitSelection = false,
             HourlyRate = 0m,
             OpenTime = new TimeSpan(6, 30, 0),
             CloseTime = new TimeSpan(21, 0, 0),
@@ -607,6 +624,7 @@ public static class DbSeeder
             Description = "Two-tier fully equipped gym with cardio and strength equipment. Sauna and steam bath available in the wellness area.",
             ImageUrl = "/images/facility-gym.jpg",
             Capacity = 25,
+            RequiresUnitSelection = false,
             HourlyRate = 0m,
             OpenTime = new TimeSpan(6, 0, 0),
             CloseTime = new TimeSpan(22, 0, 0),
@@ -625,9 +643,11 @@ public static class DbSeeder
         {
             Name = "Driving Range Bay",
             Category = "Golf",
-            Description = "60-bay, two-tier all-weather driving range with premium mats and Srixon range balls. Practice green, chipping and bunker areas available.",
+            Description = "Two-tier all-weather driving range with premium mats and Srixon range balls. Book one of 20 bays per time slot.",
             ImageUrl = "/images/facility-driving-range.jpg",
-            Capacity = 2,
+            Capacity = 20,
+            UnitLabel = "Bay",
+            RequiresUnitSelection = true,
             HourlyRate = 48m,
             OpenTime = new TimeSpan(7, 0, 0),
             CloseTime = new TimeSpan(21, 0, 0),
@@ -647,7 +667,8 @@ public static class DbSeeder
             Category = "Leisure",
             Description = "Activity room for yoga, zumba, line dance and other member programmes organised at Kota Permai.",
             ImageUrl = "/images/facility-multipurpose.jpg",
-            Capacity = 30,
+            Capacity = 1,
+            RequiresUnitSelection = false,
             HourlyRate = 150m,
             OpenTime = new TimeSpan(8, 0, 0),
             CloseTime = new TimeSpan(21, 0, 0),
@@ -1008,6 +1029,50 @@ public static class DbSeeder
                 );
                 CREATE UNIQUE INDEX [IX_EquipmentCatalogEntries_Name]
                     ON [EquipmentCatalogEntries] ([Name]);
+            END
+            """);
+    }
+
+    /// <summary>
+    /// Adds slot-capacity columns and the active-unit unique index on existing SQL Server DBs
+    /// (EnsureCreated / older schemas will not pick these up otherwise). Idempotent.
+    /// </summary>
+    private static async Task EnsureFacilitySlotCapacitySchemaAsync(ApplicationDbContext db)
+    {
+        if (!db.Database.IsSqlServer())
+        {
+            return;
+        }
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH('Facilities', 'UnitLabel') IS NULL
+                ALTER TABLE [Facilities] ADD [UnitLabel] nvarchar(40) NULL;
+            """);
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH('Facilities', 'RequiresUnitSelection') IS NULL
+                ALTER TABLE [Facilities] ADD [RequiresUnitSelection] bit NOT NULL
+                    CONSTRAINT DF_Facilities_RequiresUnitSelection DEFAULT(0);
+            """);
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF COL_LENGTH('Bookings', 'UnitNumber') IS NULL
+                ALTER TABLE [Bookings] ADD [UnitNumber] int NULL;
+            """);
+
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF NOT EXISTS (
+                SELECT 1 FROM sys.indexes
+                WHERE name = N'IX_Bookings_Facility_Start_Unit_Active'
+                  AND object_id = OBJECT_ID(N'[Bookings]'))
+            BEGIN
+                CREATE UNIQUE INDEX [IX_Bookings_Facility_Start_Unit_Active]
+                    ON [Bookings] ([FacilityId], [StartUtc], [UnitNumber])
+                    WHERE [Status] <> 3 AND [UnitNumber] IS NOT NULL;
             END
             """);
     }

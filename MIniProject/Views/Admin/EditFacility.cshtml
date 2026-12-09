@@ -48,9 +48,20 @@
                     <span asp-validation-for="ImageUrl" class="text-danger small"></span>
                 </div>
                 <div class="col-md-3">
-                    <label asp-for="Capacity" class="form-label"></label>
-                    <input asp-for="Capacity" class="form-control" />
+                    <label asp-for="Capacity" class="form-label">Slot capacity</label>
+                    <input asp-for="Capacity" class="form-control" min="1" />
+                    <span class="form-text small muted">Max bookings per time slot (1 = exclusive room).</span>
                     <span asp-validation-for="Capacity" class="text-danger small"></span>
+                </div>
+                <div class="col-md-3">
+                    <label asp-for="UnitLabel" class="form-label">Unit label</label>
+                    <input asp-for="UnitLabel" class="form-control" placeholder="Court / Bay / Place" />
+                    <span asp-validation-for="UnitLabel" class="text-danger small"></span>
+                </div>
+                <div class="col-md-3 form-check mt-4">
+                    <input asp-for="RequiresUnitSelection" class="form-check-input" />
+                    <label asp-for="RequiresUnitSelection" class="form-check-label">Require unit selection</label>
+                    <div class="form-text small muted">Members pick a number from 1 to capacity.</div>
                 </div>
                 <div class="col-md-3">
                     <label asp-for="HourlyRate" class="form-label"></label>

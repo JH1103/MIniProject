@@ -50,6 +50,9 @@
                 <input type="hidden" asp-for="FacilityImageUrl" />
                 <input type="hidden" asp-for="BookingMode" />
                 <input type="hidden" asp-for="HourlyRate" />
+                <input type="hidden" asp-for="FacilityCapacity" />
+                <input type="hidden" asp-for="UnitLabel" />
+                <input type="hidden" asp-for="RequiresUnitSelection" />
                 <input type="hidden" asp-for="MemberDisplayName" />
                 <input type="hidden" asp-for="MembershipPlanName" />
                 <input type="hidden" asp-for="DiscountPercent" />
@@ -67,7 +70,14 @@
                                 <option value="">Select</option>
                                 @foreach (var slot in Model.AvailableSlots.Where(s => s.Available))
                                 {
-                                    <option value="@slot.Start">@slot.Start</option>
+                                    var remainingText = Model.FacilityCapacity > 1
+                                        ? (Model.RequiresUnitSelection
+                                            ? $" · {slot.RemainingPlaces} left"
+                                            : $" · {slot.RemainingPlaces} places left")
+                                        : "";
+                                    <option value="@slot.Start"
+                                            data-remaining="@slot.RemainingPlaces"
+                                            data-taken="@string.Join(",", slot.TakenUnitNumbers)">@slot.Start@remainingText</option>
                                 }
                             </select>
                         </div>
@@ -81,6 +91,27 @@
                                 }
                             </select>
                         </div>
+                        @if (Model.RequiresUnitSelection)
+                        {
+                            var unitLabel = string.IsNullOrWhiteSpace(Model.UnitLabel) ? "Unit" : Model.UnitLabel;
+                            <div class="col-12" id="unitPickerBlock">
+                                <label asp-for="UnitNumber" class="form-label text-uppercase small muted">@unitLabel number</label>
+                                <select asp-for="UnitNumber" class="form-select" id="unitNumberSelect" required>
+                                    <option value="">Select @unitLabel.ToLowerInvariant()</option>
+                                    @for (var n = 1; n <= Model.FacilityCapacity; n++)
+                                    {
+                                        <option value="@n">@unitLabel @n</option>
+                                    }
+                                </select>
+                                <p class="small muted mb-0 mt-1" id="unitPickerHint">Taken @unitLabel.ToLowerInvariant()s for the selected start time are marked Booked.</p>
+                            </div>
+                        }
+                        else if (Model.FacilityCapacity > 1)
+                        {
+                            <div class="col-12">
+                                <p class="small muted mb-0" id="remainingPlacesHint">Up to @Model.FacilityCapacity members per time slot. Remaining places update when you pick a start time.</p>
+                            </div>
+                        }
                         <div class="col-12">
                             <label class="booking-recurring">
                                 <span class="d-flex align-items-start gap-2">
@@ -137,6 +168,11 @@
                         <div><span class="muted">Facility</span><strong>@Model.FacilityName</strong></div>
                         <div><span class="muted">Date</span><strong id="reviewDate">@Model.Date.ToString("dd MMM yyyy")</strong></div>
                         <div><span class="muted">Time</span><strong id="reviewTime">@(string.IsNullOrEmpty(Model.SlotStart) ? "—" : $"{Model.SlotStart} – {Model.SlotEnd}")</strong></div>
+                        @if (Model.RequiresUnitSelection)
+                        {
+                            var unitLabel = string.IsNullOrWhiteSpace(Model.UnitLabel) ? "Unit" : Model.UnitLabel;
+                            <div><span class="muted">@unitLabel</span><strong id="reviewUnit">@(Model.UnitNumber is int u ? $"{unitLabel} {u}" : "—")</strong></div>
+                        }
                         <div><span class="muted">Facility rate</span><strong>MYR @Model.HourlyRate.ToString("N2")/hr · @Model.DiscountPercent.ToString("N0")% member discount on facility only</strong></div>
                         <div>
                             <span class="muted">Booking mode</span>
@@ -186,14 +222,53 @@
   const dateInput = document.querySelector('input[name="Date"]');
   const startSelect = document.getElementById('slotStartSelect');
   const endSelect = document.getElementById('slotEndSelect');
+  const unitSelect = document.getElementById('unitNumberSelect');
   const reviewDate = document.getElementById('reviewDate');
   const reviewTime = document.getElementById('reviewTime');
+  const reviewUnit = document.getElementById('reviewUnit');
   const reviewFacilityFee = document.getElementById('reviewFacilityFee');
   const reviewEquipmentLines = document.getElementById('reviewEquipmentLines');
   const reviewGrandTotal = document.getElementById('reviewGrandTotal');
+  const remainingHint = document.getElementById('remainingPlacesHint');
   const equipmentChecks = [...document.querySelectorAll('input[name="SelectedEquipmentIds"]')];
+  const requiresUnit = @(Model.RequiresUnitSelection ? "true" : "false");
+  const unitLabel = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(string.IsNullOrWhiteSpace(Model.UnitLabel) ? "Unit" : Model.UnitLabel));
+  const facilityCapacity = @Model.FacilityCapacity;
 
   const money = (n) => `MYR ${n.toFixed(2)}`;
+
+  const syncUnitOptions = () => {
+    if (!unitSelect || !startSelect) return;
+    const selected = startSelect.options[startSelect.selectedIndex];
+    const taken = (selected?.dataset?.taken || '')
+      .split(',')
+      .map((v) => Number(v))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const current = unitSelect.value;
+    [...unitSelect.options].forEach((opt) => {
+      if (!opt.value) return;
+      const n = Number(opt.value);
+      const booked = taken.includes(n);
+      opt.disabled = booked;
+      opt.textContent = booked ? `${unitLabel} ${n} (Booked)` : `${unitLabel} ${n}`;
+    });
+    if (current && taken.includes(Number(current))) {
+      unitSelect.value = '';
+    }
+  };
+
+  const syncRemainingHint = () => {
+    if (!remainingHint || !startSelect) return;
+    const selected = startSelect.options[startSelect.selectedIndex];
+    const remaining = Number(selected?.dataset?.remaining ?? facilityCapacity);
+    if (!startSelect.value) {
+      remainingHint.textContent = `Up to ${facilityCapacity} members per time slot. Remaining places update when you pick a start time.`;
+      return;
+    }
+    remainingHint.textContent = remaining <= 0
+      ? 'This slot is full.'
+      : `${remaining} place${remaining === 1 ? '' : 's'} remaining for this start time (capacity ${facilityCapacity}).`;
+  };
 
   const parseTime = (value) => {
     if (!value) return null;
@@ -222,6 +297,10 @@
       const start = startSelect?.value || '';
       const end = endSelect?.value || '';
       reviewTime.textContent = start && end ? `${start} – ${end}` : '—';
+    }
+    if (reviewUnit) {
+      const n = unitSelect?.value;
+      reviewUnit.textContent = n ? `${unitLabel} ${n}` : '—';
     }
 
     const hours = billableHours();
@@ -284,15 +363,26 @@
         alert('Please choose a reservation date, start time and end time.');
         return;
       }
+      if (requiresUnit && !unitSelect?.value) {
+        alert(`Please choose a ${unitLabel.toLowerCase()} number.`);
+        return;
+      }
     }
     showStep(step + 1);
   });
   backBtn?.addEventListener('click', () => showStep(step - 1));
   tabs.forEach((tab) => tab.addEventListener('click', () => showStep(Number(tab.dataset.stepTab))));
   dateInput?.addEventListener('change', syncReview);
-  startSelect?.addEventListener('change', syncReview);
+  startSelect?.addEventListener('change', () => {
+    syncUnitOptions();
+    syncRemainingHint();
+    syncReview();
+  });
   endSelect?.addEventListener('change', syncReview);
+  unitSelect?.addEventListener('change', syncReview);
   equipmentChecks.forEach((el) => el.addEventListener('change', syncReview));
+  syncUnitOptions();
+  syncRemainingHint();
   showStep(1);
 })();
 </script>

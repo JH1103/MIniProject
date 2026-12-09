@@ -53,9 +53,10 @@
                                 <tbody>
                                 @foreach (var booking in Model.UpcomingBookings)
                                 {
-                                    <tr data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @booking.Status">
+                                    var unit = BookingUnitDisplay.Format(booking);
+                                    <tr data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @unit @booking.Status">
                                         <td><code>@booking.Id</code></td>
-                                        <td>@booking.Facility?.Name</td>
+                                        <td>@BookingUnitDisplay.FormatWithFacility(booking)</td>
                                         <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
                                         <td><span class="badge-soft">@booking.Status</span></td>
                                         <td><a asp-controller="Bookings" asp-action="Details" asp-route-id="@booking.Id">View</a></td>
@@ -83,9 +84,10 @@
                                 <tbody>
                                 @foreach (var booking in Model.BookingHistory)
                                 {
-                                    <tr data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @booking.Status">
+                                    var unit = BookingUnitDisplay.Format(booking);
+                                    <tr data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @unit @booking.Status">
                                         <td><code>@booking.Id</code></td>
-                                        <td>@booking.Facility?.Name</td>
+                                        <td>@BookingUnitDisplay.FormatWithFacility(booking)</td>
                                         <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</td>
                                         <td><span class="badge-soft">@booking.Status</span></td>
                                         <td><a asp-controller="Bookings" asp-action="Details" asp-route-id="@booking.Id">View</a></td>

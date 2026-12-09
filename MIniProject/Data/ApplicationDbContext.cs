@@ -184,6 +184,23 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Booking>()
             .HasIndex(b => new { b.FacilityId, b.StartUtc, b.EndUtc });
 
+        // Prevents two active bookings for the same facility unit at the same slot start.
+        // Cancelled rows are excluded so cancelled bookings free the unit. Overlapping
+        // ranges with different starts are still guarded in BookingService under a lock.
+        var unitIndex = builder.Entity<Booking>()
+            .HasIndex(b => new { b.FacilityId, b.StartUtc, b.UnitNumber })
+            .IsUnique()
+            .HasDatabaseName("IX_Bookings_Facility_Start_Unit_Active");
+
+        if (Database.IsSqlite())
+        {
+            unitIndex.HasFilter("\"Status\" <> 3 AND \"UnitNumber\" IS NOT NULL");
+        }
+        else
+        {
+            unitIndex.HasFilter("[Status] <> 3 AND [UnitNumber] IS NOT NULL");
+        }
+
         builder.Entity<Invoice>()
             .HasIndex(i => i.InvoiceNumber)
             .IsUnique();

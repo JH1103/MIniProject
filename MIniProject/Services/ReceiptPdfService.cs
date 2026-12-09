@@ -356,10 +356,12 @@ public class ReceiptPdfService
 
             var whenLocal = booking.StartUtc.ToLocalTime();
             var endLocal = booking.EndUtc.ToLocalTime();
+            var unitPart = BookingUnitDisplay.Format(booking);
+            var facilityPart = unitPart is null ? facility.Name : $"{facility.Name} · {unitPart}";
             lines.Add(new ReceiptLineItem
             {
                 Description =
-                    $"Facility booking · {facility.Name} · {whenLocal:dd MMM yyyy HH:mm} – {endLocal:HH:mm}",
+                    $"Facility booking · {facilityPart} · {whenLocal:dd MMM yyyy HH:mm} – {endLocal:HH:mm}",
                 Quantity = 1,
                 UnitPrice = baseFacility,
                 Amount = baseFacility

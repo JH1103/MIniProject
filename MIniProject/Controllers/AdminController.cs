@@ -140,6 +140,12 @@ public class AdminController : Controller
         Facility? auditedFacility;
         if (isNewFacility)
         {
+            model.UnitLabel = string.IsNullOrWhiteSpace(model.UnitLabel) ? null : model.UnitLabel.Trim();
+            if (model.Capacity < 1)
+            {
+                model.Capacity = 1;
+            }
+
             _db.Facilities.Add(model);
             auditedFacility = model;
         }
@@ -158,6 +164,8 @@ public class AdminController : Controller
             existing.Description = model.Description ?? string.Empty;
             existing.ImageUrl = model.ImageUrl;
             existing.Capacity = model.Capacity;
+            existing.UnitLabel = string.IsNullOrWhiteSpace(model.UnitLabel) ? null : model.UnitLabel.Trim();
+            existing.RequiresUnitSelection = model.RequiresUnitSelection;
             existing.HourlyRate = model.HourlyRate;
             existing.OpenTime = model.OpenTime;
             existing.CloseTime = model.CloseTime;

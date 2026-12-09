@@ -1,3 +1,6 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using MIniProject.Data;
 using MIniProject.Models;
@@ -7,6 +10,8 @@ namespace MIniProject.Services;
 
 public class BookingService
 {
+    public const string SlotJustBookedMessage = "This slot/court was just booked, please choose another";
+
     private readonly ApplicationDbContext _db;
     private readonly BookingNotificationService _notifications;
 
@@ -105,6 +110,7 @@ public class BookingService
         string? notes = null,
         bool isRecurring = false,
         IEnumerable<string>? selectedEquipmentIds = null,
+        int? unitNumber = null,
         CancellationToken ct = default)
     {
         await ReleaseExpiredHoldsAsync(ct);
@@ -153,36 +159,15 @@ public class BookingService
             return (false, "Selected time is outside facility operating hours.", null, null);
         }
 
-        await using var tx = await _db.Database.BeginTransactionAsync(ct);
-
-        var blocked = await _db.FacilityBlockOuts.AnyAsync(b =>
-            b.FacilityId == facilityId &&
-            b.StartUtc < endUtc &&
-            b.EndUtc > startUtc, ct);
-
-        if (blocked)
+        var unitValidation = ValidateUnitSelection(facility, unitNumber);
+        if (unitValidation is not null)
         {
-            return (false, "Facility is blocked for maintenance or a private event.", null, null);
+            return (false, unitValidation, null, null);
         }
 
-        var conflict = await _db.Bookings.AnyAsync(b =>
-            b.FacilityId == facilityId &&
-            b.Status != BookingStatus.Cancelled &&
-            b.StartUtc < endUtc &&
-            b.EndUtc > startUtc, ct);
+        var resolvedUnit = facility.RequiresUnitSelection ? unitNumber : null;
 
-        if (conflict)
-        {
-            return (false, "This time slot is no longer available.", null, null);
-        }
-
-        var hours = (decimal)(endUtc - startUtc).TotalHours;
-        var baseAmount = Math.Round(facility.HourlyRate * hours, 2);
-        var discount = Math.Round(baseAmount * (subscription.MembershipPlan.DiscountPercent / 100m), 2);
-        var facilityAmount = Math.Max(0, baseAmount - discount);
-
-        // Resolve equipment up front so invoice/booking totals include full-price rental fees
-        // before any zero-amount auto-confirm path runs. Booking wizard rents 1 unit per selected item.
+        // Resolve equipment before the capacity lock so we fail fast without holding locks.
         var equipmentIdList = (selectedEquipmentIds ?? Enumerable.Empty<string>())
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Distinct()
@@ -206,7 +191,6 @@ public class BookingService
                     continue;
                 }
 
-                // Inventory.Quantity already reflects other active/reserved rentals.
                 if (item.Quantity < 1)
                 {
                     stockErrors.Add($"Only {item.Quantity} {item.Name} available, you requested 1");
@@ -222,112 +206,148 @@ public class BookingService
             }
         }
 
-        decimal equipmentTotal = 0m;
-        foreach (var _ in equipmentItems)
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
         {
-            equipmentTotal += EquipmentPricing.CalculateFee(1, startUtc, endUtc);
-        }
+            await AcquireFacilityBookingLockAsync(facilityId, ct);
 
-        var amount = Math.Round(facilityAmount + equipmentTotal, 2);
-        var equipmentNames = equipmentItems.Select(i => i.Name).ToList();
-        var bookingNotes = notes;
-        if (equipmentNames.Count > 0)
-        {
-            var equipmentNote = "Equipment: " + string.Join(", ", equipmentNames);
-            bookingNotes = string.IsNullOrWhiteSpace(bookingNotes)
-                ? equipmentNote
-                : $"{bookingNotes}\n{equipmentNote}";
-        }
+            var blocked = await _db.FacilityBlockOuts.AnyAsync(b =>
+                b.FacilityId == facilityId &&
+                b.StartUtc < endUtc &&
+                b.EndUtc > startUtc, ct);
 
-        var booking = new Booking
-        {
-            MemberId = memberId,
-            FacilityId = facilityId,
-            StartUtc = startUtc,
-            EndUtc = endUtc,
-            Amount = amount,
-            Notes = bookingNotes,
-            IsRecurring = isRecurring,
-            RecurrenceGroupId = isRecurring ? Guid.NewGuid().ToString("N") : null,
-            CreatedAt = DateTime.UtcNow,
-            PaymentHoldExpiresAt = DateTime.UtcNow.AddMinutes(facility.PaymentHoldMinutes),
-            Status = facility.BookingMode == BookingMode.ApprovalRequired
-                ? BookingStatus.Pending
-                : BookingStatus.AwaitingPayment
-        };
+            if (blocked)
+            {
+                return (false, "Facility is blocked for maintenance or a private event.", null, null);
+            }
 
-        _db.Bookings.Add(booking);
-        await _db.SaveChangesAsync(ct);
+            var capacityError = await CheckSlotCapacityAsync(
+                facility, startUtc, endUtc, resolvedUnit, excludeBookingId: null, ct);
+            if (capacityError is not null)
+            {
+                return (false, capacityError, null, null);
+            }
 
-        foreach (var item in equipmentItems)
-        {
-            item.Quantity -= 1;
-            _db.EquipmentRentals.Add(new EquipmentRental
+            var hours = (decimal)(endUtc - startUtc).TotalHours;
+            var baseAmount = Math.Round(facility.HourlyRate * hours, 2);
+            var discount = Math.Round(baseAmount * (subscription.MembershipPlan.DiscountPercent / 100m), 2);
+            var facilityAmount = Math.Max(0, baseAmount - discount);
+
+            decimal equipmentTotal = 0m;
+            foreach (var _ in equipmentItems)
+            {
+                equipmentTotal += EquipmentPricing.CalculateFee(1, startUtc, endUtc);
+            }
+
+            var amount = Math.Round(facilityAmount + equipmentTotal, 2);
+            var equipmentNames = equipmentItems.Select(i => i.Name).ToList();
+            var bookingNotes = notes;
+            if (equipmentNames.Count > 0)
+            {
+                var equipmentNote = "Equipment: " + string.Join(", ", equipmentNames);
+                bookingNotes = string.IsNullOrWhiteSpace(bookingNotes)
+                    ? equipmentNote
+                    : $"{bookingNotes}\n{equipmentNote}";
+            }
+
+            var booking = new Booking
             {
                 MemberId = memberId,
-                InventoryItemId = item.Id,
-                BookingId = booking.Id,
-                Quantity = 1,
+                FacilityId = facilityId,
                 StartUtc = startUtc,
-                DueUtc = endUtc,
-                Status = EquipmentRentalStatus.Active,
-                Fee = EquipmentPricing.CalculateFee(1, startUtc, endUtc),
-                Notes = $"Rented with booking #{booking.Id}"
-            });
-        }
-
-        if (facility.BookingMode == BookingMode.InstantConfirmation)
-        {
-            var invoice = new Invoice
-            {
-                InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id}",
-                UserId = memberId,
-                BookingId = booking.Id,
+                EndUtc = endUtc,
+                UnitNumber = resolvedUnit,
                 Amount = amount,
-                Status = amount == 0 ? InvoiceStatus.Paid : InvoiceStatus.Unpaid,
-                Description = equipmentTotal > 0
-                    ? $"Booking for {facility.Name} + equipment rental"
-                    : $"Booking for {facility.Name}",
-                DueAt = booking.PaymentHoldExpiresAt,
-                PaidAt = amount == 0 ? DateTime.UtcNow : null
+                Notes = bookingNotes,
+                IsRecurring = isRecurring,
+                RecurrenceGroupId = isRecurring ? Guid.NewGuid().ToString("N") : null,
+                CreatedAt = DateTime.UtcNow,
+                PaymentHoldExpiresAt = DateTime.UtcNow.AddMinutes(facility.PaymentHoldMinutes),
+                Status = facility.BookingMode == BookingMode.ApprovalRequired
+                    ? BookingStatus.Pending
+                    : BookingStatus.AwaitingPayment
             };
-            _db.Invoices.Add(invoice);
 
-            if (amount == 0)
+            _db.Bookings.Add(booking);
+            await _db.SaveChangesAsync(ct);
+
+            foreach (var item in equipmentItems)
             {
-                booking.Status = BookingStatus.Confirmed;
-                booking.ConfirmedAt = DateTime.UtcNow;
+                item.Quantity -= 1;
+                _db.EquipmentRentals.Add(new EquipmentRental
+                {
+                    MemberId = memberId,
+                    InventoryItemId = item.Id,
+                    BookingId = booking.Id,
+                    Quantity = 1,
+                    StartUtc = startUtc,
+                    DueUtc = endUtc,
+                    Status = EquipmentRentalStatus.Active,
+                    Fee = EquipmentPricing.CalculateFee(1, startUtc, endUtc),
+                    Notes = $"Rented with booking #{booking.Id}"
+                });
             }
+
+            if (facility.BookingMode == BookingMode.InstantConfirmation)
+            {
+                var invoice = new Invoice
+                {
+                    InvoiceNumber = $"INV-{DateTime.UtcNow:yyyyMMdd}-{booking.Id}",
+                    UserId = memberId,
+                    BookingId = booking.Id,
+                    Amount = amount,
+                    Status = amount == 0 ? InvoiceStatus.Paid : InvoiceStatus.Unpaid,
+                    Description = equipmentTotal > 0
+                        ? $"Booking for {facility.Name} + equipment rental"
+                        : $"Booking for {facility.Name}",
+                    DueAt = booking.PaymentHoldExpiresAt,
+                    PaidAt = amount == 0 ? DateTime.UtcNow : null
+                };
+                _db.Invoices.Add(invoice);
+
+                if (amount == 0)
+                {
+                    booking.Status = BookingStatus.Confirmed;
+                    booking.ConfirmedAt = DateTime.UtcNow;
+                }
+            }
+
+            var unitDetail = resolvedUnit is int u
+                ? $" · {(string.IsNullOrWhiteSpace(facility.UnitLabel) ? "Unit" : facility.UnitLabel)} {u}"
+                : string.Empty;
+            _db.AuditLogs.Add(new AuditLog
+            {
+                UserId = memberId,
+                Action = "BookingCreated",
+                Entity = $"Booking:{booking.Id}",
+                Details = $"{facility.Name}{unitDetail} {startUtc:u} - {endUtc:u}"
+            });
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            string? emailWarning = null;
+            if (booking.Status == BookingStatus.Confirmed)
+            {
+                var email = await _notifications.SendConfirmationAsync(booking.Id, ct);
+                if (!email.Success)
+                {
+                    emailWarning = email.ErrorMessage
+                        ?? "Booking is confirmed, but the confirmation email could not be sent.";
+                }
+                else if (email.Mode == EmailDeliveryMode.FileFallback)
+                {
+                    emailWarning =
+                        "Booking is confirmed. SMTP is not configured, so the confirmation was saved under App_Data/emails (Development fallback).";
+                }
+            }
+
+            return (true, null, booking, emailWarning);
         }
-
-        _db.AuditLogs.Add(new AuditLog
+        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
         {
-            UserId = memberId,
-            Action = "BookingCreated",
-            Entity = $"Booking:{booking.Id}",
-            Details = $"{facility.Name} {startUtc:u} - {endUtc:u}"
-        });
-
-        await _db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-
-        string? emailWarning = null;
-        if (booking.Status == BookingStatus.Confirmed)
-        {
-            var email = await _notifications.SendConfirmationAsync(booking.Id, ct);
-            if (!email.Success)
-            {
-                emailWarning = email.ErrorMessage
-                    ?? "Booking is confirmed, but the confirmation email could not be sent.";
-            }
-            else if (email.Mode == EmailDeliveryMode.FileFallback)
-            {
-                emailWarning =
-                    "Booking is confirmed. SMTP is not configured, so the confirmation was saved under App_Data/emails (Development fallback).";
-            }
+            return (false, SlotJustBookedMessage, null, null);
         }
-
-        return (true, null, booking, emailWarning);
     }
 
     public async Task<(bool Ok, string? Error)> UpdateBookingAsync(
@@ -336,6 +356,7 @@ public class BookingService
         DateTime startLocal,
         DateTime endLocal,
         string? notes = null,
+        int? unitNumber = null,
         CancellationToken ct = default)
     {
         await ReleaseExpiredHoldsAsync(ct);
@@ -393,69 +414,89 @@ public class BookingService
             return (false, "Selected time is outside facility operating hours.");
         }
 
-        var blocked = await _db.FacilityBlockOuts.AnyAsync(b =>
-            b.FacilityId == facility.Id &&
-            b.StartUtc < endUtc &&
-            b.EndUtc > startUtc, ct);
-        if (blocked)
+        // Keep existing unit when the form omits it; still validate against facility rules.
+        var requestedUnit = unitNumber ?? booking.UnitNumber;
+        var unitValidation = ValidateUnitSelection(facility, requestedUnit);
+        if (unitValidation is not null)
         {
-            return (false, "Facility is blocked for maintenance or a private event.");
+            return (false, unitValidation);
         }
 
-        var conflict = await _db.Bookings.AnyAsync(b =>
-            b.Id != booking.Id &&
-            b.FacilityId == facility.Id &&
-            b.Status != BookingStatus.Cancelled &&
-            b.StartUtc < endUtc &&
-            b.EndUtc > startUtc, ct);
-        if (conflict)
+        var resolvedUnit = facility.RequiresUnitSelection ? requestedUnit : null;
+
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
         {
-            return (false, "This time slot is no longer available.");
+            await AcquireFacilityBookingLockAsync(facility.Id, ct);
+
+            var blocked = await _db.FacilityBlockOuts.AnyAsync(b =>
+                b.FacilityId == facility.Id &&
+                b.StartUtc < endUtc &&
+                b.EndUtc > startUtc, ct);
+            if (blocked)
+            {
+                return (false, "Facility is blocked for maintenance or a private event.");
+            }
+
+            var capacityError = await CheckSlotCapacityAsync(
+                facility, startUtc, endUtc, resolvedUnit, excludeBookingId: booking.Id, ct);
+            if (capacityError is not null)
+            {
+                return (false, capacityError);
+            }
+
+            var hours = (decimal)(endUtc - startUtc).TotalHours;
+            var baseAmount = Math.Round(facility.HourlyRate * hours, 2);
+            var discount = Math.Round(baseAmount * (subscription.MembershipPlan.DiscountPercent / 100m), 2);
+            var facilityAmount = Math.Max(0, baseAmount - discount);
+
+            booking.StartUtc = startUtc;
+            booking.EndUtc = endUtc;
+            booking.UnitNumber = resolvedUnit;
+            booking.Notes = notes;
+
+            decimal equipmentTotal = 0m;
+            foreach (var rental in booking.EquipmentRentals.Where(r =>
+                         r.Status is EquipmentRentalStatus.Active
+                             or EquipmentRentalStatus.Rented
+                             or EquipmentRentalStatus.NotReturned))
+            {
+                rental.StartUtc = startUtc;
+                rental.DueUtc = endUtc;
+                rental.Fee = EquipmentPricing.CalculateFee(rental.Quantity, startUtc, endUtc);
+                equipmentTotal += rental.Fee;
+            }
+
+            var amount = Math.Round(facilityAmount + equipmentTotal, 2);
+            booking.Amount = amount;
+
+            if (booking.Invoice is not null && booking.Invoice.Status == InvoiceStatus.Unpaid)
+            {
+                booking.Invoice.Amount = amount;
+                booking.Invoice.Description = equipmentTotal > 0
+                    ? $"Booking for {facility.Name} + equipment rental"
+                    : $"Booking for {facility.Name}";
+            }
+
+            var unitDetail = resolvedUnit is int u
+                ? $" · {(string.IsNullOrWhiteSpace(facility.UnitLabel) ? "Unit" : facility.UnitLabel)} {u}"
+                : string.Empty;
+            _db.AuditLogs.Add(new AuditLog
+            {
+                UserId = memberId,
+                Action = "BookingUpdated",
+                Entity = $"Booking:{booking.Id}",
+                Details = $"{facility.Name}{unitDetail} {startUtc:u} - {endUtc:u}"
+            });
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return (true, null);
         }
-
-        var hours = (decimal)(endUtc - startUtc).TotalHours;
-        var baseAmount = Math.Round(facility.HourlyRate * hours, 2);
-        var discount = Math.Round(baseAmount * (subscription.MembershipPlan.DiscountPercent / 100m), 2);
-        var facilityAmount = Math.Max(0, baseAmount - discount);
-
-        booking.StartUtc = startUtc;
-        booking.EndUtc = endUtc;
-        booking.Notes = notes;
-
-        // Reprice active equipment for the new window at full rate (no member discount).
-        decimal equipmentTotal = 0m;
-        foreach (var rental in booking.EquipmentRentals.Where(r =>
-                     r.Status is EquipmentRentalStatus.Active
-                         or EquipmentRentalStatus.Rented
-                         or EquipmentRentalStatus.NotReturned))
+        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
         {
-            rental.StartUtc = startUtc;
-            rental.DueUtc = endUtc;
-            rental.Fee = EquipmentPricing.CalculateFee(rental.Quantity, startUtc, endUtc);
-            equipmentTotal += rental.Fee;
+            return (false, SlotJustBookedMessage);
         }
-
-        var amount = Math.Round(facilityAmount + equipmentTotal, 2);
-        booking.Amount = amount;
-
-        if (booking.Invoice is not null && booking.Invoice.Status == InvoiceStatus.Unpaid)
-        {
-            booking.Invoice.Amount = amount;
-            booking.Invoice.Description = equipmentTotal > 0
-                ? $"Booking for {facility.Name} + equipment rental"
-                : $"Booking for {facility.Name}";
-        }
-
-        _db.AuditLogs.Add(new AuditLog
-        {
-            UserId = memberId,
-            Action = "BookingUpdated",
-            Entity = $"Booking:{booking.Id}",
-            Details = $"{facility.Name} {startUtc:u} - {endUtc:u}"
-        });
-
-        await _db.SaveChangesAsync(ct);
-        return (true, null);
     }
 
     public async Task<(bool Ok, string? Error, string? EmailWarning)> ApproveBookingAsync(string bookingId, string staffUserId, CancellationToken ct = default)
@@ -527,12 +568,17 @@ public class BookingService
         return (true, null, emailWarning);
     }
 
-    public List<(DateTime Start, DateTime End, bool Available, string State)> GetDaySlots(Facility facility, DateTime day, IEnumerable<Booking> bookings, IEnumerable<FacilityBlockOut> blockOuts)
+    public List<DaySlotInfo> GetDaySlots(
+        Facility facility,
+        DateTime day,
+        IEnumerable<Booking> bookings,
+        IEnumerable<FacilityBlockOut> blockOuts)
     {
-        var slots = new List<(DateTime Start, DateTime End, bool Available, string State)>();
+        var slots = new List<DaySlotInfo>();
         var cursor = day.Date.Add(facility.OpenTime);
         var close = day.Date.Add(facility.CloseTime);
         var duration = TimeSpan.FromMinutes(facility.SlotDurationMinutes);
+        var capacity = Math.Max(1, facility.Capacity);
 
         while (cursor + duration <= close)
         {
@@ -544,6 +590,19 @@ public class BookingService
                 .Where(b => b.Status != BookingStatus.Cancelled && b.StartUtc < endUtc && b.EndUtc > startUtc)
                 .ToList();
 
+            var takenUnits = overlapping
+                .Where(b => b.UnitNumber is int n && n > 0)
+                .Select(b => b.UnitNumber!.Value)
+                .Distinct()
+                .OrderBy(n => n)
+                .ToList();
+
+            // Unit facilities: count distinct taken units; capacity-only: count bookings.
+            var bookedCount = facility.RequiresUnitSelection
+                ? takenUnits.Count
+                : overlapping.Count;
+            var remaining = Math.Max(0, capacity - bookedCount);
+
             var blocked = blockOuts.Any(b => b.StartUtc < endUtc && b.EndUtc > startUtc);
             var past = startUtc < DateTime.UtcNow;
             string state;
@@ -551,23 +610,150 @@ public class BookingService
             {
                 state = "blocked";
             }
-            else if (overlapping.Any(b => b.Status == BookingStatus.Confirmed))
+            else if (remaining <= 0)
             {
-                state = "booked";
+                state = overlapping.All(b => b.Status == BookingStatus.Confirmed) ? "booked" : "pending";
+                // Capacity-1 rooms always surface as Booked when taken (requirement).
+                if (capacity == 1)
+                {
+                    state = overlapping.Any(b => b.Status == BookingStatus.Confirmed) ? "booked" : "pending";
+                }
             }
-            else if (overlapping.Any())
+            else if (overlapping.Any() && capacity == 1)
             {
-                state = "pending";
+                state = overlapping.Any(b => b.Status == BookingStatus.Confirmed) ? "booked" : "pending";
             }
             else
             {
                 state = "available";
             }
 
-            slots.Add((cursor, end, state == "available", state));
+            slots.Add(new DaySlotInfo
+            {
+                Start = cursor,
+                End = end,
+                Available = state == "available",
+                State = state,
+                Capacity = capacity,
+                BookedCount = bookedCount,
+                RemainingPlaces = remaining,
+                TakenUnitNumbers = takenUnits
+            });
             cursor = end;
         }
 
         return slots;
+    }
+
+    private static string? ValidateUnitSelection(Facility facility, int? unitNumber)
+    {
+        var capacity = Math.Max(1, facility.Capacity);
+        if (facility.RequiresUnitSelection)
+        {
+            if (unitNumber is null or < 1 || unitNumber > capacity)
+            {
+                var label = string.IsNullOrWhiteSpace(facility.UnitLabel) ? "unit" : facility.UnitLabel.ToLowerInvariant();
+                return $"Please choose a {label} number between 1 and {capacity}.";
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Overlap-aware capacity / unit check. Cancelled bookings do not count.
+    /// </summary>
+    private async Task<string?> CheckSlotCapacityAsync(
+        Facility facility,
+        DateTime startUtc,
+        DateTime endUtc,
+        int? unitNumber,
+        string? excludeBookingId,
+        CancellationToken ct)
+    {
+        var capacity = Math.Max(1, facility.Capacity);
+        var overlapping = await _db.Bookings
+            .Where(b =>
+                b.FacilityId == facility.Id &&
+                b.Status != BookingStatus.Cancelled &&
+                (excludeBookingId == null || b.Id != excludeBookingId) &&
+                b.StartUtc < endUtc &&
+                b.EndUtc > startUtc)
+            .Select(b => new { b.UnitNumber, b.Status })
+            .ToListAsync(ct);
+
+        if (facility.RequiresUnitSelection)
+        {
+            if (overlapping.Any(b => b.UnitNumber == unitNumber))
+            {
+                return SlotJustBookedMessage;
+            }
+
+            var taken = overlapping
+                .Where(b => b.UnitNumber is int n && n > 0)
+                .Select(b => b.UnitNumber!.Value)
+                .Distinct()
+                .Count();
+            if (taken >= capacity)
+            {
+                return SlotJustBookedMessage;
+            }
+
+            return null;
+        }
+
+        if (overlapping.Count >= capacity)
+        {
+            return capacity == 1
+                ? SlotJustBookedMessage
+                : "This time slot is full. Please choose another.";
+        }
+
+        return null;
+    }
+
+    private async Task AcquireFacilityBookingLockAsync(string facilityId, CancellationToken ct)
+    {
+        if (_db.Database.IsSqlServer())
+        {
+            await _db.Database.ExecuteSqlRawAsync(
+                "SELECT 1 FROM [Facilities] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {0}",
+                [facilityId],
+                ct);
+            return;
+        }
+
+        // SQLite: touch the facility row under the open serializable/exclusive transaction.
+        await _db.Database.ExecuteSqlRawAsync(
+            "SELECT 1 FROM Facilities WHERE Id = {0}",
+            [facilityId],
+            ct);
+    }
+
+    private static bool IsUniqueConstraintViolation(DbUpdateException ex)
+    {
+        for (var inner = ex.InnerException; inner is not null; inner = inner.InnerException)
+        {
+            if (inner is SqliteException sqlite &&
+                (sqlite.SqliteExtendedErrorCode == 2067 || sqlite.SqliteErrorCode == 19))
+            {
+                return true;
+            }
+
+            if (inner is SqlException sql && (sql.Number == 2601 || sql.Number == 2627))
+            {
+                return true;
+            }
+
+            var message = inner.Message;
+            if (message.Contains("UNIQUE", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("unique index", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("IX_Bookings_Facility_Start_Unit_Active", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

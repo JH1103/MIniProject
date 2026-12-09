@@ -79,6 +79,9 @@ public class BookingsController : Controller
             FacilityImageUrl = facility.ImageUrl,
             BookingMode = facility.BookingMode,
             HourlyRate = facility.HourlyRate,
+            FacilityCapacity = Math.Max(1, facility.Capacity),
+            UnitLabel = facility.UnitLabel,
+            RequiresUnitSelection = facility.RequiresUnitSelection,
             MemberDisplayName = user.FullName,
             MembershipPlanName = subscription.MembershipPlan.Name,
             DiscountPercent = subscription.MembershipPlan.DiscountPercent,
@@ -90,7 +93,10 @@ public class BookingsController : Controller
                 Start = s.Start.ToString("HH:mm"),
                 End = s.End.ToString("HH:mm"),
                 Available = s.Available,
-                State = s.State
+                State = s.State,
+                Capacity = s.Capacity,
+                RemainingPlaces = s.RemainingPlaces,
+                TakenUnitNumbers = s.TakenUnitNumbers.ToList()
             }).ToList(),
             Equipment = facility.InventoryItems
                 .Where(i => i.Condition != InventoryCondition.Retired)
@@ -159,7 +165,8 @@ public class BookingsController : Controller
             endLocal,
             notes,
             model.IsRecurring,
-            selectedEquipmentIds);
+            selectedEquipmentIds,
+            model.UnitNumber);
 
         if (!ok || booking is null)
         {
@@ -282,6 +289,7 @@ public class BookingsController : Controller
             .ToListAsync();
         var slots = _bookingService.GetDaySlots(booking.Facility!, day, bookings, blockOuts);
 
+        var bookingStart = booking.StartUtc.ToLocalTime().ToString("HH:mm");
         var model = new BookingCreateViewModel
         {
             FacilityId = booking.FacilityId,
@@ -289,19 +297,37 @@ public class BookingsController : Controller
             FacilityImageUrl = booking.Facility?.ImageUrl,
             BookingMode = booking.Facility?.BookingMode ?? BookingMode.InstantConfirmation,
             HourlyRate = booking.Facility?.HourlyRate ?? 0,
+            FacilityCapacity = Math.Max(1, booking.Facility?.Capacity ?? 1),
+            UnitLabel = booking.Facility?.UnitLabel,
+            RequiresUnitSelection = booking.Facility?.RequiresUnitSelection ?? false,
             MemberDisplayName = user.FullName,
             MembershipPlanName = subscription.MembershipPlan.Name,
             DiscountPercent = subscription.MembershipPlan.DiscountPercent,
             Date = day,
-            SlotStart = booking.StartUtc.ToLocalTime().ToString("HH:mm"),
+            SlotStart = bookingStart,
             SlotEnd = booking.EndUtc.ToLocalTime().ToString("HH:mm"),
+            UnitNumber = booking.UnitNumber,
             Notes = booking.Notes,
-            AvailableSlots = slots.Select(s => new SlotOption
+            AvailableSlots = slots.Select(s =>
             {
-                Start = s.Start.ToString("HH:mm"),
-                End = s.End.ToString("HH:mm"),
-                Available = s.Available || (s.Start.ToString("HH:mm") == booking.StartUtc.ToLocalTime().ToString("HH:mm")),
-                State = s.State
+                var startKey = s.Start.ToString("HH:mm");
+                var isCurrent = startKey == bookingStart;
+                var taken = s.TakenUnitNumbers.ToList();
+                if (isCurrent && booking.UnitNumber is int ownUnit)
+                {
+                    taken = taken.Where(n => n != ownUnit).ToList();
+                }
+
+                return new SlotOption
+                {
+                    Start = startKey,
+                    End = s.End.ToString("HH:mm"),
+                    Available = s.Available || isCurrent,
+                    State = s.State,
+                    Capacity = s.Capacity,
+                    RemainingPlaces = isCurrent ? s.RemainingPlaces + 1 : s.RemainingPlaces,
+                    TakenUnitNumbers = taken
+                };
             }).ToList()
         };
 
@@ -334,7 +360,8 @@ public class BookingsController : Controller
             user.Id,
             startLocal,
             endLocal,
-            notes);
+            notes,
+            model.UnitNumber);
 
         TempData[ok ? "Success" : "Error"] = ok ? "Booking updated." : error;
         return RedirectToAction(nameof(Details), new { id });

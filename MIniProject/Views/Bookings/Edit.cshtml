@@ -2,17 +2,21 @@
 @{
     ViewData["Title"] = "Update booking";
     var bookingId = ViewBag.BookingId as string ?? string.Empty;
+    var unitLabel = string.IsNullOrWhiteSpace(Model.UnitLabel) ? "Unit" : Model.UnitLabel;
 }
 
 <section class="section">
     <div class="container" style="max-width:820px">
         <div class="section-head">
             <h2>Update booking #@bookingId</h2>
-            <p class="muted mb-0">@Model.FacilityName · change date, time, guests or notes.</p>
+            <p class="muted mb-0">@Model.FacilityName · change date, time@(Model.RequiresUnitSelection ? $", {unitLabel.ToLowerInvariant()}" : "") or notes.</p>
         </div>
-        <form asp-action="Edit" asp-route-id="@bookingId" method="post" class="panel">
+        <form asp-action="Edit" asp-route-id="@bookingId" method="post" class="panel" id="bookingEditForm">
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="FacilityId" />
+            <input type="hidden" asp-for="FacilityCapacity" />
+            <input type="hidden" asp-for="UnitLabel" />
+            <input type="hidden" asp-for="RequiresUnitSelection" />
             <div class="row g-3">
                 <div class="col-md-4">
                     <label asp-for="Date" class="form-label"></label>
@@ -20,22 +24,43 @@
                 </div>
                 <div class="col-md-4">
                     <label asp-for="SlotStart" class="form-label">Start</label>
-                    <select asp-for="SlotStart" class="form-select">
+                    <select asp-for="SlotStart" class="form-select" id="slotStartSelect">
                         @foreach (var slot in Model.AvailableSlots.Where(s => s.Available))
                         {
-                            <option value="@slot.Start">@slot.Start</option>
+                            <option value="@slot.Start"
+                                    data-remaining="@slot.RemainingPlaces"
+                                    data-taken="@string.Join(",", slot.TakenUnitNumbers)">@slot.Start</option>
                         }
                     </select>
                 </div>
                 <div class="col-md-4">
                     <label asp-for="SlotEnd" class="form-label">End</label>
-                    <select asp-for="SlotEnd" class="form-select">
+                    <select asp-for="SlotEnd" class="form-select" id="slotEndSelect">
                         @foreach (var slot in Model.AvailableSlots.Where(s => s.Available))
                         {
                             <option value="@slot.End">@slot.End</option>
                         }
                     </select>
                 </div>
+                @if (Model.RequiresUnitSelection)
+                {
+                    <div class="col-md-6">
+                        <label asp-for="UnitNumber" class="form-label">@unitLabel</label>
+                        <select asp-for="UnitNumber" class="form-select" id="unitNumberSelect" required>
+                            <option value="">Select @unitLabel.ToLowerInvariant()</option>
+                            @for (var n = 1; n <= Model.FacilityCapacity; n++)
+                            {
+                                <option value="@n">@unitLabel @n</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (Model.FacilityCapacity > 1)
+                {
+                    <div class="col-12">
+                        <p class="small muted mb-0" id="remainingPlacesHint">Capacity @Model.FacilityCapacity per slot.</p>
+                    </div>
+                }
                 <div class="col-12">
                     <label asp-for="Notes" class="form-label"></label>
                     <textarea asp-for="Notes" class="form-control" rows="3"></textarea>
@@ -49,3 +74,37 @@
         </form>
     </div>
 </section>
+
+@if (Model.RequiresUnitSelection)
+{
+@section Scripts {
+<script>
+(() => {
+  const unitLabel = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(unitLabel));
+  const startSelect = document.getElementById('slotStartSelect');
+  const unitSelect = document.getElementById('unitNumberSelect');
+  const syncUnitOptions = () => {
+    if (!unitSelect || !startSelect) return;
+    const selected = startSelect.options[startSelect.selectedIndex];
+    const taken = (selected?.dataset?.taken || '')
+      .split(',')
+      .map((v) => Number(v))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    const current = unitSelect.value;
+    [...unitSelect.options].forEach((opt) => {
+      if (!opt.value) return;
+      const n = Number(opt.value);
+      const booked = taken.includes(n);
+      opt.disabled = booked;
+      opt.textContent = booked ? `${unitLabel} ${n} (Booked)` : `${unitLabel} ${n}`;
+    });
+    if (current && taken.includes(Number(current))) {
+      unitSelect.value = '';
+    }
+  };
+  startSelect?.addEventListener('change', syncUnitOptions);
+  syncUnitOptions();
+})();
+</script>
+}
+}
