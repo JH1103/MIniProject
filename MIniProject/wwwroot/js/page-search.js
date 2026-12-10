@@ -88,6 +88,19 @@
     resultsEl.innerHTML = '';
   }
 
+  function appendBookingReturnUrl(url) {
+    if (!url || url.indexOf('/Bookings/Details') === -1 || url.indexOf('returnUrl=') !== -1) {
+      return url;
+    }
+    // Preserve the page the search was run from (path + query + hash when present).
+    var returnUrl = location.pathname + location.search + location.hash;
+    if (!returnUrl || returnUrl.charAt(0) !== '/') {
+      return url;
+    }
+    var sep = url.indexOf('?') >= 0 ? '&' : '?';
+    return url + sep + 'returnUrl=' + encodeURIComponent(returnUrl);
+  }
+
   function renderResults(items) {
     if (!resultsEl) return;
     if (!items || !items.length) {
@@ -98,7 +111,7 @@
     items.forEach(function (item, index) {
       var title = escapeHtml(item.title || item.Title || '');
       var subtitle = escapeHtml(item.subtitle || item.Subtitle || '');
-      var url = escapeAttr(item.url || item.Url || '#');
+      var url = escapeAttr(appendBookingReturnUrl(item.url || item.Url || '#'));
       var kind = escapeHtml(item.kind || item.Kind || '');
       html +=
         '<li role="option">' +

@@ -816,6 +816,77 @@ public class AdminController : Controller
     }
 
     [HttpGet]
+    public async Task<IActionResult> MemberDetails(string id)
+    {
+        var user = await _userManager.FindByIdAsync(id);
+        if (user is null)
+        {
+            return NotFound();
+        }
+
+        if (await _userManager.IsInRoleAsync(user, AppRoles.Administrator) ||
+            await _userManager.IsInRoleAsync(user, AppRoles.Staff))
+        {
+            TempData["Error"] = "Staff and administrator accounts do not have member details here.";
+            return RedirectToAction(nameof(Index), new { tab = "membership" });
+        }
+
+        var subscriptions = await _db.Subscriptions
+            .AsNoTracking()
+            .Include(s => s.MembershipPlan)
+            .Where(s => s.UserId == id)
+            .OrderByDescending(s => s.CreatedAt)
+            .ToListAsync();
+
+        var today = DateTime.UtcNow.Date;
+        var currentSubscription = subscriptions.FirstOrDefault(s =>
+            s.Status == MembershipStatus.Active &&
+            s.CancelledAt is null &&
+            s.EndDate >= today);
+
+        var bookings = await _db.Bookings
+            .AsNoTracking()
+            .Include(b => b.Facility)
+            .Where(b => b.MemberId == id)
+            .OrderByDescending(b => b.StartUtc)
+            .Take(15)
+            .ToListAsync();
+
+        var invoices = await _db.Invoices
+            .AsNoTracking()
+            .Include(i => i.Payments)
+            .Where(i => i.UserId == id)
+            .OrderByDescending(i => i.IssuedAt)
+            .Take(20)
+            .ToListAsync();
+
+        var paidTotal = invoices
+            .Where(i => i.Status is InvoiceStatus.Paid or InvoiceStatus.PartiallyRefunded or InvoiceStatus.Refunded)
+            .Sum(i => i.Amount);
+        var unpaidTotal = invoices
+            .Where(i => i.Status is InvoiceStatus.Unpaid or InvoiceStatus.Overdue)
+            .Sum(i => i.Amount);
+        var paymentCount = invoices.SelectMany(i => i.Payments)
+            .Count(p => p.Status == PaymentStatus.Completed);
+
+        return View(new AdminMemberDetailsViewModel
+        {
+            Id = user.Id,
+            FullName = user.FullName,
+            Email = user.Email ?? string.Empty,
+            PhoneNumber = user.PhoneNumber,
+            MembershipStatus = user.MembershipStatus,
+            CurrentSubscription = currentSubscription,
+            Subscriptions = subscriptions,
+            RecentBookings = bookings,
+            Invoices = invoices,
+            PaidInvoiceTotal = paidTotal,
+            UnpaidInvoiceTotal = unpaidTotal,
+            CompletedPaymentCount = paymentCount
+        });
+    }
+
+    [HttpGet]
     public async Task<IActionResult> EditMember(string id)
     {
         var user = await _userManager.FindByIdAsync(id);
@@ -926,32 +997,15 @@ public class AdminController : Controller
         return RedirectToAction(nameof(Index), new { tab = "membership" });
     }
 
+    /// <summary>
+    /// Locked down: admins must not cancel member plans from the membership table.
+    /// Members cancel from their own membership manage page.
+    /// </summary>
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CancelSubscription(string id)
+    public IActionResult CancelSubscription(string id)
     {
-        var sub = await _db.Subscriptions
-            .Include(s => s.MembershipPlan)
-            .Include(s => s.User)
-            .FirstOrDefaultAsync(s => s.Id == id);
-        if (sub is null)
-        {
-            return NotFound();
-        }
-
-        sub.CancelledAt = DateTime.UtcNow;
-        sub.AutoRenew = false;
-        if (sub.EndDate < DateTime.UtcNow.Date)
-        {
-            sub.Status = MembershipStatus.Expired;
-        }
-
-        _db.AuditLogs.Add(StaffActivityActions.Entry(
-            StaffActivityActionType.SubscriptionCancelled,
-            CurrentUserId(),
-            $"Subscription:{sub.Id}",
-            $"{sub.User?.Email} · {sub.MembershipPlan?.Name}"));
-        await _db.SaveChangesAsync();
-        TempData["Success"] = "Subscription cancelled.";
+        _ = id;
+        TempData["Error"] = "Administrators cannot cancel member subscriptions here. Members manage cancellation from Membership.";
         return RedirectToAction(nameof(Index), new { tab = "membership" });
     }
 
@@ -964,13 +1018,10 @@ public class AdminController : Controller
             return NotFound();
         }
 
-        // Only remove clearly inactive/invalid subscription rows.
-        var isInvalid = sub.Status != MembershipStatus.Active
-                        || sub.CancelledAt is not null
-                        || sub.EndDate < DateTime.UtcNow.Date;
-        if (!isInvalid)
+        // UI and server both allow delete only for Inactive display status.
+        if (!string.Equals(MembershipChangeHelper.DisplayStatus(sub), "Inactive", StringComparison.Ordinal))
         {
-            TempData["Error"] = "Active subscriptions must be cancelled before delete.";
+            TempData["Error"] = "Only inactive subscriptions can be deleted.";
             return RedirectToAction(nameof(Index), new { tab = "membership" });
         }
 
@@ -979,9 +1030,9 @@ public class AdminController : Controller
             StaffActivityActionType.SubscriptionDeleted,
             CurrentUserId(),
             $"Subscription:{id}",
-            "Removed invalid/inactive subscription record"));
+            "Removed inactive subscription record"));
         await _db.SaveChangesAsync();
-        TempData["Success"] = "Invalid subscription record deleted.";
+        TempData["Success"] = "Inactive subscription record deleted.";
         return RedirectToAction(nameof(Index), new { tab = "membership" });
     }
 }

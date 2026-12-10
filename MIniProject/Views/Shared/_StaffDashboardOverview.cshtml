@@ -47,16 +47,24 @@
             {
                 @foreach (var booking in pending)
                 {
+                    var staffReturnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
                     <div class="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom" data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @BookingUnitDisplay.Format(booking) @booking.Member?.FullName @booking.Status">
                         <div>
                             <strong>@BookingUnitDisplay.FormatWithFacility(booking)</strong>
                             <div class="small muted">@booking.Member?.FullName · @booking.StartUtc.ToLocalTime().ToString("dd MMM HH:mm")</div>
                         </div>
-                        <form asp-controller="Staff" asp-action="Approve" method="post">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="id" value="@booking.Id" />
-                            <button class="btn btn-sm btn-primary" type="submit">Approve</button>
-                        </form>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <a class="btn btn-sm btn-ghost"
+                               asp-controller="Bookings"
+                               asp-action="Details"
+                               asp-route-id="@booking.Id"
+                               asp-route-returnUrl="@staffReturnUrl">View</a>
+                            <form asp-controller="Staff" asp-action="Approve" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@booking.Id" />
+                                <button class="btn btn-sm btn-primary" type="submit">Approve</button>
+                            </form>
+                        </div>
                     </div>
                 }
             }
@@ -68,15 +76,23 @@
             <h3 class="h5">Today's clubhouse timeline</h3>
             <div class="table-responsive">
                 <table class="table mb-0">
-                    <thead><tr><th>Time</th><th>Facility</th><th>Member</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Time</th><th>Facility</th><th>Member</th><th>Status</th><th></th></tr></thead>
                     <tbody>
                     @foreach (var booking in today)
                     {
+                        var staffReturnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
                         <tr data-page-search-item data-page-search-text="@booking.Id @booking.Facility?.Name @BookingUnitDisplay.Format(booking) @booking.Member?.FullName @booking.Status">
                             <td>@booking.StartUtc.ToLocalTime().ToString("HH:mm")</td>
                             <td>@BookingUnitDisplay.FormatWithFacility(booking)</td>
                             <td>@booking.Member?.FullName</td>
                             <td>@booking.Status</td>
+                            <td>
+                                <a class="btn btn-sm btn-ghost"
+                                   asp-controller="Bookings"
+                                   asp-action="Details"
+                                   asp-route-id="@booking.Id"
+                                   asp-route-returnUrl="@staffReturnUrl">View</a>
+                            </td>
                         </tr>
                     }
                     </tbody>

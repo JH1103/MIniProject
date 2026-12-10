@@ -613,24 +613,16 @@
                                     }
                                 </td>
                                 <td class="text-nowrap">
-                                    @if (sub.CancelledAt is null && sub.Status == MembershipStatus.Active && sub.EndDate >= DateTime.UtcNow.Date)
+                                    @if (!string.IsNullOrWhiteSpace(sub.UserId))
                                     {
-                                        <form asp-action="CancelSubscription" method="post" class="d-inline"
-                                              data-confirm
-                                              data-confirm-title="Cancel subscription?"
-                                              data-confirm-message="Cancel subscription for @(sub.User?.FullName ?? "member") (@(sub.MembershipPlan?.Name ?? "plan"))? Auto-renewal stops; access continues until @sub.EndDate.ToString("dd MMM yyyy")."
-                                              data-confirm-label="Cancel subscription">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="id" value="@sub.Id" />
-                                            <button class="btn btn-sm btn-ghost" type="submit">Cancel</button>
-                                        </form>
+                                        <a class="btn btn-sm btn-ghost" asp-action="MemberDetails" asp-route-id="@sub.UserId">View member details</a>
                                     }
-                                    else
+                                    @if (statusLabel == "Inactive")
                                     {
                                         <form asp-action="DeleteSubscription" method="post" class="d-inline"
                                               data-confirm
                                               data-confirm-title="Delete subscription?"
-                                              data-confirm-message="Delete invalid/inactive subscription @sub.Id for @(sub.User?.FullName ?? "member")? This cannot be undone."
+                                              data-confirm-message="Delete inactive subscription @sub.Id for @(sub.User?.FullName ?? "member")? This cannot be undone."
                                               data-confirm-label="Delete">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@sub.Id" />
@@ -711,7 +703,11 @@
                                 <td>@booking.Status</td>
                                 <td>MYR @booking.Amount.ToString("N2")</td>
                                 <td class="text-nowrap">
-                                    <a class="btn btn-sm btn-ghost" asp-controller="Bookings" asp-action="Details" asp-route-id="@booking.Id">View</a>
+                                    <a class="btn btn-sm btn-ghost"
+                                       asp-controller="Bookings"
+                                       asp-action="Details"
+                                       asp-route-id="@booking.Id"
+                                       asp-route-returnUrl="@(Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString)">View</a>
                                     @if (booking.Status == BookingStatus.Cancelled)
                                     {
                                         <form asp-controller="Bookings" asp-action="Delete" method="post" class="d-inline"

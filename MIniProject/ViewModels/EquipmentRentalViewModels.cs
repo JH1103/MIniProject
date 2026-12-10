@@ -133,3 +133,19 @@ public class AdminMemberFormViewModel
 
     public MembershipStatus MembershipStatus { get; set; } = MembershipStatus.Expired;
 }
+
+public class AdminMemberDetailsViewModel
+{
+    public string Id { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? PhoneNumber { get; set; }
+    public MembershipStatus MembershipStatus { get; set; }
+    public Subscription? CurrentSubscription { get; set; }
+    public List<Subscription> Subscriptions { get; set; } = [];
+    public List<Booking> RecentBookings { get; set; } = [];
+    public List<Invoice> Invoices { get; set; } = [];
+    public decimal PaidInvoiceTotal { get; set; }
+    public decimal UnpaidInvoiceTotal { get; set; }
+    public int CompletedPaymentCount { get; set; }
+}
