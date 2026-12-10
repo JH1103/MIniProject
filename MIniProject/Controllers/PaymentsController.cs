@@ -205,7 +205,10 @@ public class PaymentsController : Controller
         return RedirectAfterPayment(invoice!);
     }
 
-    /// <summary>Downloads the payment receipt PDF (no on-screen HTML receipt).</summary>
+    /// <summary>
+    /// Downloads the payment receipt PDF for a paid invoice (INV-… / EQ-…).
+    /// Members may only download their own; Staff/Administrator may download any member's.
+    /// </summary>
     public async Task<IActionResult> Receipt(string id)
     {
         var (result, invoice) = await TryGetAuthorizedInvoiceAsync(id, includePayments: true, includeUser: true);
@@ -217,6 +220,11 @@ public class PaymentsController : Controller
         if (invoice!.Status is not (InvoiceStatus.Paid or InvoiceStatus.Refunded or InvoiceStatus.PartiallyRefunded))
         {
             TempData["Error"] = "A payment receipt is available only after the invoice is paid.";
+            if (User.IsInRole(AppRoles.Administrator))
+            {
+                return RedirectToAction("Index", "Admin", new { tab = "invoices" });
+            }
+
             return RedirectToAction(nameof(History));
         }
 
@@ -233,11 +241,12 @@ public class PaymentsController : Controller
 
         List<EquipmentRental> rentals = [];
         MembershipPlan? plan = null;
-        if (invoice.BookingId is not null)
+        var rentalBookingId = invoice.BookingId ?? TryParseEquipmentInvoiceBookingId(invoice);
+        if (rentalBookingId is not null)
         {
             rentals = await _db.EquipmentRentals
                 .Include(r => r.InventoryItem)
-                .Where(r => r.BookingId == invoice.BookingId)
+                .Where(r => r.BookingId == rentalBookingId)
                 .ToListAsync();
 
             plan = await _db.Subscriptions
@@ -493,6 +502,24 @@ public class PaymentsController : Controller
             .Where(s => s.Key == "ClubhouseName")
             .Select(s => s.Value)
             .FirstOrDefaultAsync() ?? "Kota Permai Golf & Country Club";
+
+    /// <summary>
+    /// Standalone EQ- invoices keep BookingId null; recover the booking from the description
+    /// ("Equipment rental for booking #B0001: …") so line items can still be itemised.
+    /// </summary>
+    private static string? TryParseEquipmentInvoiceBookingId(Invoice invoice)
+    {
+        if (!invoice.InvoiceNumber.StartsWith("EQ-", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var match = Regex.Match(
+            invoice.Description ?? string.Empty,
+            @"booking\s+#?(?<id>[A-Za-z0-9\-]+)",
+            RegexOptions.IgnoreCase);
+        return match.Success ? match.Groups["id"].Value : null;
+    }
 
     private async Task<(IActionResult? Result, Invoice? Invoice)> TryGetAuthorizedInvoiceAsync(
         string id,
