@@ -67,6 +67,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddSingleton<IAppEmailSender, ConfigurableEmailSender>();
 builder.Services.AddScoped<PasswordResetService>();
 builder.Services.AddScoped<BookingNotificationService>();
+builder.Services.AddScoped<MembershipExpiryService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<FacilityOperationsService>();
@@ -75,6 +76,7 @@ builder.Services.AddScoped<ReportPdfService>();
 builder.Services.AddScoped<ReceiptPdfService>();
 builder.Services.AddScoped<PrefixedIdGenerator>();
 builder.Services.AddScoped<GlobalSearchService>();
+builder.Services.AddHostedService<MembershipExpiryHostedService>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();

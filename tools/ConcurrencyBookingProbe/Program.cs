@@ -25,6 +25,7 @@ static async Task<(int success, int fail, List<int?> units)> RunWaveAsync(
         .AddEntityFrameworkStores<ApplicationDbContext>();
     services.AddSingleton<IAppEmailSender, NoopEmail>();
     services.AddScoped<BookingNotificationService>();
+    services.AddScoped<MembershipExpiryService>();
     services.AddScoped<BookingService>();
     services.AddScoped<PrefixedIdGenerator>();
     await using var sp = services.BuildServiceProvider();
