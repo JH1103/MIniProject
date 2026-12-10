@@ -1,0 +1,141 @@
+@model AdminMemberDetailsViewModel
+@{
+    ViewData["Title"] = $"Member {Model.Id}";
+    var returnToMembership = Url.Action("Index", "Admin", new { tab = "membership" }) ?? "/Admin?tab=membership";
+    var bookingReturnUrl = Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString;
+}
+
+<section class="section">
+    <div class="container" style="max-width:960px">
+        <div class="section-head">
+            <h2>Member details</h2>
+            <p class="muted mb-0">Read-only profile, subscriptions, bookings and payment summary for <code>@Model.Id</code>.</p>
+        </div>
+
+        <div class="panel mb-3">
+            <h3 class="h5">Profile</h3>
+            <div class="row g-3">
+                <div class="col-md-3"><strong>Member ID</strong><div><code>@Model.Id</code></div></div>
+                <div class="col-md-3"><strong>Name</strong><div>@Model.FullName</div></div>
+                <div class="col-md-3"><strong>Email</strong><div>@Model.Email</div></div>
+                <div class="col-md-3"><strong>Phone</strong><div>@(string.IsNullOrWhiteSpace(Model.PhoneNumber) ? "—" : Model.PhoneNumber)</div></div>
+                <div class="col-md-3"><strong>Membership status</strong><div><span class="badge-soft">@Model.MembershipStatus</span></div></div>
+                <div class="col-md-9">
+                    <strong>Current plan</strong>
+                    <div>
+                        @if (Model.CurrentSubscription is null)
+                        {
+                            <span class="muted">No active subscription</span>
+                        }
+                        else
+                        {
+                            @(Model.CurrentSubscription.MembershipPlan?.Name ?? "Plan")
+                            <span class="muted">· @Model.CurrentSubscription.StartDate.ToString("dd MMM yyyy") – @Model.CurrentSubscription.EndDate.ToString("dd MMM yyyy")</span>
+                            <span class="badge-soft ms-1">@MembershipChangeHelper.DisplayStatus(Model.CurrentSubscription)</span>
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="mt-3 d-flex flex-wrap gap-2">
+                <a class="btn btn-ghost" asp-action="EditMember" asp-route-id="@Model.Id">Edit membership status</a>
+                <a class="btn btn-ghost" href="@returnToMembership">Back</a>
+            </div>
+        </div>
+
+        <div class="panel mb-3">
+            <h3 class="h5">Subscriptions</h3>
+            @if (!Model.Subscriptions.Any())
+            {
+                <p class="muted mb-0">No subscription history.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table mb-0">
+                        <thead><tr><th>ID</th><th>Plan</th><th>Period</th><th>Status</th><th>Auto-renew</th></tr></thead>
+                        <tbody>
+                        @foreach (var sub in Model.Subscriptions)
+                        {
+                            var statusLabel = MembershipChangeHelper.DisplayStatus(sub);
+                            <tr>
+                                <td><code>@sub.Id</code></td>
+                                <td>@(sub.MembershipPlan?.Name ?? "—")</td>
+                                <td>@sub.StartDate.ToString("dd MMM yyyy") – @sub.EndDate.ToString("dd MMM yyyy")</td>
+                                <td><span class="@(statusLabel == "Active" ? "badge-soft" : "badge-warn")">@statusLabel</span></td>
+                                <td>@(sub.AutoRenew && sub.CancelledAt is null && sub.Status == MembershipStatus.Active ? "On" : "Off")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <div class="panel mb-3">
+            <h3 class="h5">Recent bookings</h3>
+            @if (!Model.RecentBookings.Any())
+            {
+                <p class="muted mb-0">No bookings yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table mb-0">
+                        <thead><tr><th>ID</th><th>Facility</th><th>When</th><th>Status</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var booking in Model.RecentBookings)
+                        {
+                            <tr>
+                                <td><code>@booking.Id</code></td>
+                                <td>@BookingUnitDisplay.FormatWithFacility(booking)</td>
+                                <td>@booking.StartUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td>
+                                <td><span class="badge-soft">@booking.Status</span></td>
+                                <td>
+                                    <a class="btn btn-sm btn-ghost"
+                                       asp-controller="Bookings"
+                                       asp-action="Details"
+                                       asp-route-id="@booking.Id"
+                                       asp-route-returnUrl="@bookingReturnUrl">View</a>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <div class="panel">
+            <h3 class="h5">Invoices &amp; payments</h3>
+            <div class="row g-3 mb-3">
+                <div class="col-md-4"><strong>Paid / settled</strong><div>MYR @Model.PaidInvoiceTotal.ToString("N2")</div></div>
+                <div class="col-md-4"><strong>Unpaid / overdue</strong><div>MYR @Model.UnpaidInvoiceTotal.ToString("N2")</div></div>
+                <div class="col-md-4"><strong>Completed payments</strong><div>@Model.CompletedPaymentCount</div></div>
+            </div>
+            @if (!Model.Invoices.Any())
+            {
+                <p class="muted mb-0">No invoices yet.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table mb-0">
+                        <thead><tr><th>Invoice</th><th>Description</th><th>Amount</th><th>Status</th><th>Issued</th></tr></thead>
+                        <tbody>
+                        @foreach (var invoice in Model.Invoices)
+                        {
+                            <tr>
+                                <td><code>@invoice.InvoiceNumber</code></td>
+                                <td>@invoice.Description</td>
+                                <td>MYR @invoice.Amount.ToString("N2")</td>
+                                <td><span class="badge-soft">@invoice.Status</span></td>
+                                <td>@invoice.IssuedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</section>

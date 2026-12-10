@@ -201,7 +201,7 @@ public class BookingsController : Controller
         return RedirectToAction("Details", new { id = booking.Id });
     }
 
-    public async Task<IActionResult> Details(string id)
+    public async Task<IActionResult> Details(string id, string? returnUrl = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null)
@@ -238,7 +238,71 @@ public class BookingsController : Controller
         }
 
         ViewBag.CancelConfirmMessage = await BuildCancelConfirmMessageAsync(booking, byClubhouse: isStaff);
+        SetBookingDetailsBackNavigation(returnUrl);
         return View(booking);
+    }
+
+    /// <summary>
+    /// Local returnUrl only (Url.IsLocalUrl). Members always go to the member dashboard.
+    /// Admin/Staff use returnUrl when safe, else role dashboards.
+    /// </summary>
+    private void SetBookingDetailsBackNavigation(string? returnUrl)
+    {
+        if (User.IsInRole(AppRoles.Administrator))
+        {
+            var adminDashboard = Url.Action("Index", "Home") ?? "/";
+            ApplyBackNavigation(returnUrl, adminDashboard);
+            return;
+        }
+
+        if (User.IsInRole(AppRoles.Staff))
+        {
+            var staffDashboard = Url.Action("Index", "Home") ?? "/";
+            ApplyBackNavigation(returnUrl, staffDashboard);
+            return;
+        }
+
+        ViewBag.BackUrl = Url.Action("Dashboard", "Member") ?? "/Member/Dashboard";
+        ViewBag.BackLabel = "Back to dashboard";
+    }
+
+    private void ApplyBackNavigation(string? returnUrl, string dashboardUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            ViewBag.BackUrl = returnUrl;
+            ViewBag.BackLabel = IsDashboardReturnUrl(returnUrl, dashboardUrl)
+                ? "Back to dashboard"
+                : "Back";
+            return;
+        }
+
+        ViewBag.BackUrl = dashboardUrl;
+        ViewBag.BackLabel = "Back to dashboard";
+    }
+
+    private static bool IsDashboardReturnUrl(string returnUrl, string dashboardUrl)
+    {
+        static string Normalize(string url)
+        {
+            var path = url.Split('?', '#')[0].TrimEnd('/');
+            if (string.IsNullOrEmpty(path)
+                || path.Equals("/Home", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/Home/Index", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/";
+            }
+
+            if (path.Equals("/Member/Dashboard", StringComparison.OrdinalIgnoreCase))
+            {
+                return "/Member/Dashboard";
+            }
+
+            return path;
+        }
+
+        // Query/hash (e.g. /Admin?tab=bookings) means a specific page, not the role dashboard.
+        return string.Equals(Normalize(returnUrl), Normalize(dashboardUrl), StringComparison.OrdinalIgnoreCase);
     }
 
     [Authorize(Roles = AppRoles.Member)]
