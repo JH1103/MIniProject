@@ -736,10 +736,13 @@
                         <h3 class="h5">Invoices</h3>
                         <div class="table-responsive">
                             <table class="table mb-0">
-                                <thead><tr><th>ID</th><th>Invoice</th><th>Member</th><th>Amount</th><th>Status</th></tr></thead>
+                                <thead><tr><th>ID</th><th>Invoice</th><th>Member</th><th>Amount</th><th>Status</th><th></th></tr></thead>
                                 <tbody>
                                 @foreach (var invoice in invoices)
                                 {
+                                    var canPrintInvoice = invoice.Status is InvoiceStatus.Paid
+                                        or InvoiceStatus.Refunded
+                                        or InvoiceStatus.PartiallyRefunded;
                                     <tr data-admin-search-item
                                         data-admin-kind="invoice"
                                         data-invoice-status="@invoice.Status"
@@ -756,6 +759,15 @@
                                         </td>
                                         <td>MYR @invoice.Amount.ToString("N2")</td>
                                         <td>@invoice.Status</td>
+                                        <td class="text-nowrap">
+                                            @if (canPrintInvoice)
+                                            {
+                                                <a class="btn btn-sm btn-ghost"
+                                                   asp-controller="Payments"
+                                                   asp-action="Receipt"
+                                                   asp-route-id="@invoice.Id">Print invoice</a>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                                 </tbody>
