@@ -14,11 +14,16 @@ public class BookingService
 
     private readonly ApplicationDbContext _db;
     private readonly BookingNotificationService _notifications;
+    private readonly MembershipExpiryService _membershipExpiry;
 
-    public BookingService(ApplicationDbContext db, BookingNotificationService notifications)
+    public BookingService(
+        ApplicationDbContext db,
+        BookingNotificationService notifications,
+        MembershipExpiryService membershipExpiry)
     {
         _db = db;
         _notifications = notifications;
+        _membershipExpiry = membershipExpiry;
     }
 
     public async Task ReleaseExpiredHoldsAsync(CancellationToken ct = default)
@@ -89,12 +94,15 @@ public class BookingService
     public async Task<Subscription?> GetActiveSubscriptionAsync(string userId, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow.Date;
-        // One active plan per account: ignore cancelled/replaced rows.
+        // Persist Expired for past-due Active rows so UI/status match access without waiting for the daily job.
+        await _membershipExpiry.ExpirePastDueForUserAsync(userId, ct);
+
+        // Period-end unsubscribe sets CancelledAt but keeps Status Active until EndDate — still usable.
+        // Replaced plans are Status Expired via MembershipChangeHelper.DeactivateSubscription.
         return await _db.Subscriptions
             .Include(s => s.MembershipPlan)
             .Where(s => s.UserId == userId &&
                         s.Status == MembershipStatus.Active &&
-                        s.CancelledAt == null &&
                         s.StartDate <= now &&
                         s.EndDate >= now)
             .OrderByDescending(s => s.CreatedAt)

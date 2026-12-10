@@ -839,9 +839,9 @@ public class AdminController : Controller
             .ToListAsync();
 
         var today = DateTime.UtcNow.Date;
+        // Include period-end unsubscribes (CancelledAt set, Status still Active until EndDate).
         var currentSubscription = subscriptions.FirstOrDefault(s =>
             s.Status == MembershipStatus.Active &&
-            s.CancelledAt is null &&
             s.EndDate >= today);
 
         var bookings = await _db.Bookings
