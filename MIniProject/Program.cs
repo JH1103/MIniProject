@@ -1,13 +1,30 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MIniProject.Data;
 using MIniProject.Models;
 using MIniProject.Services;
+using QuestPDF.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? "Server=(localdb)\\mssqllocaldb;Database=KotaPermaiClubhouse;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
+// QuestPDF Community licence (receipts / reports). Must be set before GeneratePdf.
+QuestPDF.Settings.License = LicenseType.Community;
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    if (builder.Environment.IsProduction())
+    {
+        throw new InvalidOperationException(
+            "Connection string 'DefaultConnection' is required in Production. " +
+            "Set ConnectionStrings__DefaultConnection (or the host connection-string UI) to your SQL Server database.");
+    }
+
+    connectionString =
+        "Server=(localdb)\\mssqllocaldb;Database=KotaPermaiClubhouse;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True";
+}
+
 var databaseProvider = builder.Configuration["Database:Provider"]
     ?? Environment.GetEnvironmentVariable("DATABASE_PROVIDER");
 var useSqlite = string.Equals(databaseProvider, "Sqlite", StringComparison.OrdinalIgnoreCase)
@@ -52,6 +69,7 @@ builder.Services.PostConfigure<EmailOptions>(options =>
         options.FromAddress = options.FromEmail.Trim();
     }
 });
+builder.Services.Configure<SeedOptions>(builder.Configuration.GetSection(SeedOptions.SectionName));
 var resetLinkHours = emailSection.GetValue("ResetLinkExpiryHours", 1);
 builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
 {
@@ -62,6 +80,15 @@ builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
     options.AccessDeniedPath = "/Account/AccessDenied";
+});
+
+// Shared hosting (MonsterASP / IIS reverse proxy): honour X-Forwarded-Proto for HTTPS redirects.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Proxies on shared hosts are not known in advance.
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
 });
 
 builder.Services.AddSingleton<IAppEmailSender, ConfigurableEmailSender>();
@@ -78,6 +105,8 @@ builder.Services.AddScoped<GlobalSearchService>();
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 LogEmailOptions(app);
 
@@ -145,17 +174,26 @@ static void LogEmailOptions(WebApplication app)
         userSet,
         options.AllowFileFallback);
 
-    if (options.IsSmtpConfigured &&
-        string.Equals(resolvedFrom, EmailOptions.DefaultLocalFromAddress, StringComparison.OrdinalIgnoreCase))
+    // Detailed SMTP setup warnings are Development-oriented; Production logs a short note only.
+    if (app.Environment.IsDevelopment())
     {
-        logger.LogWarning(
-            "Email:FromAddress is still the default .local placeholder while SMTP Host is configured. " +
-            "Set user secret Email:FromAddress (or Email:FromEmail) to your SMTP mailbox — for Gmail, use the same value as Email:Smtp:UserName.");
+        if (options.IsSmtpConfigured &&
+            string.Equals(resolvedFrom, EmailOptions.DefaultLocalFromAddress, StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogWarning(
+                "Email:FromAddress is still the default .local placeholder while SMTP Host is configured. " +
+                "Set user secret Email:FromAddress (or Email:FromEmail) to your SMTP mailbox — for Gmail, use the same value as Email:Smtp:UserName.");
+        }
+        else if (!options.IsSmtpConfigured)
+        {
+            logger.LogWarning(
+                "Email:Smtp:Host is empty. Password reset and booking confirmation will not reach real inboxes " +
+                "(Development may write App_Data/emails when AllowFileFallback is true).");
+        }
     }
     else if (!options.IsSmtpConfigured)
     {
-        logger.LogWarning(
-            "Email:Smtp:Host is empty. Password reset and booking confirmation will not reach real inboxes " +
-            "(Development may write App_Data/emails when AllowFileFallback is true).");
+        logger.LogInformation(
+            "SMTP Host is not configured. Configure Email__Smtp__* environment variables for password-reset and booking emails.");
     }
 }

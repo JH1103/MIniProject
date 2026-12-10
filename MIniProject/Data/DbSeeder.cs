@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using MIniProject.Models;
 using MIniProject.Services;
 
@@ -19,24 +20,9 @@ public static class DbSeeder
         var roleManager = sp.GetRequiredService<RoleManager<IdentityRole>>();
         var ids = sp.GetRequiredService<PrefixedIdGenerator>();
         var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbSeeder");
+        var seedOptions = sp.GetRequiredService<IOptions<SeedOptions>>().Value;
 
-        await EnsurePrefixedIdSchemaAsync(db, logger);
-        await db.Database.EnsureCreatedAsync();
-        // Apply EF migrations (drops Announcements / VisitorPasses / BookingGuests on existing DBs).
-        // Skip on non-SQL Server providers (e.g. throwaway SQLite verify) — migrations are SQL Server–oriented.
-        if (db.Database.IsSqlServer())
-        {
-            await db.Database.MigrateAsync();
-            await DropRemovedFeatureTablesAsync(db);
-            await EnsureSubscriptionSchemaAsync(db);
-            await EnsureMemberCheckInTableAsync(db);
-            await EnsureClearanceSchemaAsync(db);
-            await EnsureEquipmentRentalTableAsync(db);
-            await EnsureEquipmentRentalPickupSchemaAsync(db);
-            await EnsureStaffActorAuditSchemaAsync(db);
-            await EnsureEquipmentCatalogTableAsync(db);
-            await EnsureFacilitySlotCapacitySchemaAsync(db);
-        }
+        await EnsureDatabaseSchemaAsync(db, logger);
 
         foreach (var role in AppRoles.All)
         {
@@ -62,64 +48,17 @@ public static class DbSeeder
 
         await db.SaveChangesAsync();
 
-        // Demo accounts (prefixed AspNetUsers Ids: A#### / S#### / M####).
-        await EnsureUserAsync(userManager, db, ids,
-            email: "admin@kotapermai.local",
-            fullName: "System Administrator",
-            password: "Admin@12345",
-            role: AppRoles.Administrator,
-            planName: null);
+        await SeedConfiguredAdministratorAsync(userManager, db, ids, seedOptions, logger);
 
-        await EnsureUserAsync(userManager, db, ids,
-            email: "staff@kotapermai.local",
-            fullName: "Clubhouse Staff",
-            password: "Staff@12345",
-            role: AppRoles.Staff,
-            planName: null);
-
-        await EnsureUserAsync(userManager, db, ids,
-            email: "member@kotapermai.local",
-            fullName: "Aisha Rahman",
-            password: "Member@12345",
-            role: AppRoles.Member,
-            planName: "Family");
-
-        // Extra sample members across plans so booking/member lists are non-empty after DB recreate.
-        await EnsureUserAsync(userManager, db, ids,
-            email: "member2@kotapermai.local",
-            fullName: "Daniel Tan",
-            password: "Member@12345",
-            role: AppRoles.Member,
-            planName: "Individual");
-
-        await EnsureUserAsync(userManager, db, ids,
-            email: "member3@kotapermai.local",
-            fullName: "Mei Ling Wong",
-            password: "Member@12345",
-            role: AppRoles.Member,
-            planName: "Premium");
-
-        // Keep legacy demo emails working for existing docs/tests.
-        await EnsureUserAsync(userManager, db, ids,
-            email: "admin@clubhouse.local",
-            fullName: "System Administrator (Legacy)",
-            password: "Admin@12345",
-            role: AppRoles.Administrator,
-            planName: null);
-
-        await EnsureUserAsync(userManager, db, ids,
-            email: "staff@clubhouse.local",
-            fullName: "Clubhouse Staff (Legacy)",
-            password: "Staff@12345",
-            role: AppRoles.Staff,
-            planName: null);
-
-        await EnsureUserAsync(userManager, db, ids,
-            email: "member@clubhouse.local",
-            fullName: "Aisha Rahman (Legacy)",
-            password: "Member@12345",
-            role: AppRoles.Member,
-            planName: "Family");
+        // Demo accounts only when Seed:DemoAccounts is true (Development appsettings enables this).
+        if (seedOptions.DemoAccounts)
+        {
+            await SeedDemoAccountsAsync(userManager, db, ids, seedOptions, logger);
+        }
+        else
+        {
+            logger.LogInformation("Skipping demo account seed (Seed:DemoAccounts is false).");
+        }
 
         var facilityCount = await db.Facilities.CountAsync();
         var memberCount = await userManager.GetUsersInRoleAsync(AppRoles.Member);
@@ -133,6 +72,212 @@ public static class DbSeeder
             staffCount.Count,
             adminCount.Count);
     }
+
+    /// <summary>
+    /// Empty SQL Server: create schema from the current model (prefixed string PKs), then stamp
+    /// EF migration history so later startups do not re-run additive migrations against an
+    /// already-current schema. Existing DBs: MigrateAsync + idempotent Ensure* scripts.
+    /// Legacy int-PK databases are recreated (see <see cref="EnsurePrefixedIdSchemaAsync"/>).
+    /// Non-SQL Server (throwaway SQLite verify): EnsureCreated only.
+    /// </summary>
+    private static async Task EnsureDatabaseSchemaAsync(ApplicationDbContext db, ILogger logger)
+    {
+        await EnsurePrefixedIdSchemaAsync(db, logger);
+
+        if (!db.Database.IsSqlServer())
+        {
+            await db.Database.EnsureCreatedAsync();
+            return;
+        }
+
+        var created = await db.Database.EnsureCreatedAsync();
+        if (created)
+        {
+            logger.LogInformation(
+                "Created SQL Server schema from the current model (empty database). " +
+                "Stamping EF migrations as applied so MigrateAsync stays a no-op.");
+            await StampAllMigrationsAsAppliedAsync(db, logger);
+        }
+        else
+        {
+            // Apply EF migrations (drops Announcements / VisitorPasses / BookingGuests on older DBs).
+            // If history is missing after a prior EnsureCreated, additive migrations may fail —
+            // fall through to idempotent Ensure* scripts below.
+            try
+            {
+                await db.Database.MigrateAsync();
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(
+                    ex,
+                    "MigrateAsync failed (common when schema was created with EnsureCreated without migration history). " +
+                    "Continuing with idempotent schema ensures. " +
+                    "Manual alternative: dotnet ef migrations script --idempotent -o migrate.sql");
+                await StampAllMigrationsAsAppliedAsync(db, logger);
+            }
+        }
+
+        await DropRemovedFeatureTablesAsync(db);
+        await EnsureSubscriptionSchemaAsync(db);
+        await EnsureMemberCheckInTableAsync(db);
+        await EnsureClearanceSchemaAsync(db);
+        await EnsureEquipmentRentalTableAsync(db);
+        await EnsureEquipmentRentalPickupSchemaAsync(db);
+        await EnsureStaffActorAuditSchemaAsync(db);
+        await EnsureEquipmentCatalogTableAsync(db);
+        await EnsureFacilitySlotCapacitySchemaAsync(db);
+    }
+
+    private static async Task StampAllMigrationsAsAppliedAsync(ApplicationDbContext db, ILogger logger)
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            """
+            IF OBJECT_ID(N'[__EFMigrationsHistory]', N'U') IS NULL
+            BEGIN
+                CREATE TABLE [__EFMigrationsHistory] (
+                    [MigrationId] nvarchar(150) NOT NULL,
+                    [ProductVersion] nvarchar(32) NOT NULL,
+                    CONSTRAINT [PK___EFMigrationsHistory] PRIMARY KEY ([MigrationId])
+                );
+            END
+            """);
+
+        var productVersion = typeof(DbContext).Assembly.GetName().Version?.ToString(3) ?? "10.0.0";
+        var migrations = db.Database.GetMigrations().ToList();
+        foreach (var migrationId in migrations)
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                IF NOT EXISTS (SELECT 1 FROM [__EFMigrationsHistory] WHERE [MigrationId] = {migrationId})
+                    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+                    VALUES ({migrationId}, {productVersion});
+                """);
+        }
+
+        logger.LogInformation("Stamped {Count} EF migration(s) as applied.", migrations.Count);
+    }
+
+    private static async Task SeedConfiguredAdministratorAsync(
+        UserManager<ApplicationUser> userManager,
+        ApplicationDbContext db,
+        PrefixedIdGenerator ids,
+        SeedOptions seedOptions,
+        ILogger logger)
+    {
+        var admin = seedOptions.Administrator;
+        if (!admin.IsConfigured)
+        {
+            var existingAdmins = await userManager.GetUsersInRoleAsync(AppRoles.Administrator);
+            if (existingAdmins.Count == 0)
+            {
+                logger.LogWarning(
+                    "No Administrator configured and none exist in the database. " +
+                    "Set Seed__Administrator__Email and Seed__Administrator__Password on the host, " +
+                    "or enable Seed:DemoAccounts for local Development.");
+            }
+
+            return;
+        }
+
+        await EnsureUserAsync(
+            userManager,
+            db,
+            ids,
+            email: admin.Email.Trim(),
+            fullName: string.IsNullOrWhiteSpace(admin.FullName) ? "System Administrator" : admin.FullName.Trim(),
+            password: admin.Password,
+            role: AppRoles.Administrator,
+            planName: null);
+
+        logger.LogInformation("Ensured configured Administrator account {Email}.", admin.Email.Trim());
+    }
+
+    private static async Task SeedDemoAccountsAsync(
+        UserManager<ApplicationUser> userManager,
+        ApplicationDbContext db,
+        PrefixedIdGenerator ids,
+        SeedOptions seedOptions,
+        ILogger logger)
+    {
+        var adminPassword = FirstNonEmpty(seedOptions.DemoPasswords.Administrator, seedOptions.Administrator.Password);
+        var staffPassword = seedOptions.DemoPasswords.Staff;
+        var memberPassword = seedOptions.DemoPasswords.Member;
+
+        if (string.IsNullOrWhiteSpace(adminPassword) ||
+            string.IsNullOrWhiteSpace(staffPassword) ||
+            string.IsNullOrWhiteSpace(memberPassword))
+        {
+            logger.LogWarning(
+                "Seed:DemoAccounts is enabled but DemoPasswords (Administrator/Staff/Member) are incomplete. " +
+                "Set Seed__DemoPasswords__* (Development appsettings ships local demo values). Skipping demo users.");
+            return;
+        }
+
+        // Demo accounts (prefixed AspNetUsers Ids: A#### / S#### / M####).
+        await EnsureUserAsync(userManager, db, ids,
+            email: "admin@kotapermai.local",
+            fullName: "System Administrator",
+            password: adminPassword,
+            role: AppRoles.Administrator,
+            planName: null);
+
+        await EnsureUserAsync(userManager, db, ids,
+            email: "staff@kotapermai.local",
+            fullName: "Clubhouse Staff",
+            password: staffPassword,
+            role: AppRoles.Staff,
+            planName: null);
+
+        await EnsureUserAsync(userManager, db, ids,
+            email: "member@kotapermai.local",
+            fullName: "Aisha Rahman",
+            password: memberPassword,
+            role: AppRoles.Member,
+            planName: "Family");
+
+        // Extra sample members across plans so booking/member lists are non-empty after DB recreate.
+        await EnsureUserAsync(userManager, db, ids,
+            email: "member2@kotapermai.local",
+            fullName: "Daniel Tan",
+            password: memberPassword,
+            role: AppRoles.Member,
+            planName: "Individual");
+
+        await EnsureUserAsync(userManager, db, ids,
+            email: "member3@kotapermai.local",
+            fullName: "Mei Ling Wong",
+            password: memberPassword,
+            role: AppRoles.Member,
+            planName: "Premium");
+
+        // Keep legacy demo emails working for existing docs/tests.
+        await EnsureUserAsync(userManager, db, ids,
+            email: "admin@clubhouse.local",
+            fullName: "System Administrator (Legacy)",
+            password: adminPassword,
+            role: AppRoles.Administrator,
+            planName: null);
+
+        await EnsureUserAsync(userManager, db, ids,
+            email: "staff@clubhouse.local",
+            fullName: "Clubhouse Staff (Legacy)",
+            password: staffPassword,
+            role: AppRoles.Staff,
+            planName: null);
+
+        await EnsureUserAsync(userManager, db, ids,
+            email: "member@clubhouse.local",
+            fullName: "Aisha Rahman (Legacy)",
+            password: memberPassword,
+            role: AppRoles.Member,
+            planName: "Family");
+
+        logger.LogInformation("Demo accounts seeded (Development / Seed:DemoAccounts). Change passwords before any public host.");
+    }
+
+    private static string? FirstNonEmpty(params string?[] values) =>
+        values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
 
     /// <summary>
     /// Legacy LocalDB databases with integer domain PKs cannot be altered safely in place

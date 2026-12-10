@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MonsterASP.NET / IIS Web Deploy publish profile TEMPLATE (no credentials).
+
+  How to use:
+  1. Copy this file to MonsterASP.pubxml in the same folder
+     (MonsterASP.pubxml is gitignored — never commit passwords).
+  2. Replace every YOUR_* placeholder with values from the MonsterASP control panel
+     (Web Deploy / FTP / Publish Profile download).
+  3. In Visual Studio: right-click the MIniProject project → Publish → import or select this profile.
+  4. Prefer setting the SQL connection string and secrets as host environment variables
+     (see docs/monsterasp-deployment-guide.md), not inside this file.
+
+  CLI equivalent (from repo root):
+    dotnet publish MIniProject/MIniProject.csproj -c Release -r win-x64 --self-contained false
+  Then upload the publish folder via FTP, or use msdeploy with the settings below.
+-->
+<Project>
+  <PropertyGroup>
+    <WebPublishMethod>MSDeploy</WebPublishMethod>
+    <ResourceId Condition="'$(ResourceId)' == ''"></ResourceId>
+    <PublishProvider>AzureWebSite</PublishProvider>
+    <LastUsedBuildConfiguration>Release</LastUsedBuildConfiguration>
+    <LastUsedPlatform>Any CPU</LastUsedPlatform>
+    <SiteUrlToLaunchAfterPublish>https://YOUR_SITE_NAME.monsterasp.net</SiteUrlToLaunchAfterPublish>
+    <LaunchSiteAfterPublish>true</LaunchSiteAfterPublish>
+    <ExcludeApp_Data>false</ExcludeApp_Data>
+    <ProjectGuid></ProjectGuid>
+    <MSDeployServiceURL>YOUR_WEBDEPLOY_SERVER</MSDeployServiceURL>
+    <DeployIisAppPath>YOUR_SITE_NAME</DeployIisAppPath>
+    <RemoteSitePhysicalPath />
+    <SkipExtraFilesOnServer>true</SkipExtraFilesOnServer>
+    <MSDeployPublishMethod>WMSVC</MSDeployPublishMethod>
+    <EnableMSDeployBackup>true</EnableMSDeployBackup>
+    <UserName>YOUR_WEBDEPLOY_USERNAME</UserName>
+    <!-- Leave blank here; Visual Studio will prompt, or use a local .pubxml.user file (gitignored). -->
+    <_SavePWD>false</_SavePWD>
+    <PublishDatabaseSettings>
+      <!-- Prefer host Connection Strings UI / env vars over embedding secrets here. -->
+    </PublishDatabaseSettings>
+    <PublishUrl>https://YOUR_SITE_NAME.monsterasp.net</PublishUrl>
+    <!-- Framework-dependent on Windows/IIS (MonsterASP free ASP.NET Core plan). -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <EnvironmentName>Production</EnvironmentName>
+  </PropertyGroup>
+
+  <!--
+    FTP alternative (set WebPublishMethod to FTP and fill placeholders):
+    <WebPublishMethod>FTP</WebPublishMethod>
+    <publishUrl>ftp://YOUR_FTP_HOST</publishUrl>
+    <UserName>YOUR_FTP_USERNAME</UserName>
+    <DeleteExistingFiles>false</DeleteExistingFiles>
+    <FtpPassiveMode>true</FtpPassiveMode>
+  -->
+</Project>

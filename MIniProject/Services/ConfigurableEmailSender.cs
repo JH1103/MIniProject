@@ -105,13 +105,16 @@ public class ConfigurableEmailSender : IAppEmailSender
                     subject,
                     ex.Message);
                 string? diagPath = null;
-                try
+                if (options.AllowFileFallback && _env.IsDevelopment())
                 {
-                    diagPath = await WriteFallbackAsync(options, fromAddress, toEmail, subject, plainTextBody, "smtp-error", ct);
-                }
-                catch (Exception writeEx)
-                {
-                    _logger.LogError(writeEx, "Also failed to write SMTP error diagnostic file.");
+                    try
+                    {
+                        diagPath = await WriteFallbackAsync(options, fromAddress, toEmail, subject, plainTextBody, "smtp-error", ct);
+                    }
+                    catch (Exception writeEx)
+                    {
+                        _logger.LogError(writeEx, "Also failed to write SMTP error diagnostic file.");
+                    }
                 }
 
                 return EmailSendResult.Failed(
@@ -120,7 +123,8 @@ public class ConfigurableEmailSender : IAppEmailSender
             }
         }
 
-        if (options.AllowFileFallback)
+        // File fallback is Development-only (or when explicitly allowed AND environment is Development).
+        if (options.AllowFileFallback && _env.IsDevelopment())
         {
             var path = await WriteFallbackAsync(options, fromAddress, toEmail, subject, plainTextBody, "no-smtp", ct);
             _logger.LogWarning(

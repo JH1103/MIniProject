@@ -186,6 +186,8 @@ publish/
 # but database connection strings (with potential passwords) will be unencrypted
 *.pubxml
 *.publishproj
+# Allow checked-in publish profile *templates* (placeholders only, no credentials)
+!**/Properties/PublishProfiles/*.pubxml.template
 
 # Microsoft Azure Web App publish settings. Comment the next line if you want to
 # checkin your Azure Web App publish settings, but sensitive information contained

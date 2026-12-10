@@ -42,7 +42,7 @@ Facility hourly rates range from member-included (pool/gym) to sports courts (~R
 
 ## Demo accounts
 
-Seeded on every startup (idempotent). After a DB recreate (e.g. prefixed-ID migration), these are restored automatically.
+Seeded on Development startups when `Seed:DemoAccounts` is `true` (see `appsettings.Development.json`). Passwords come from `Seed:DemoPasswords` (or env vars) — not from Production config. After a DB recreate (e.g. prefixed-ID migration), demo users are restored automatically in Development.
 
 | Role | Email | Password | Typical Id |
 |------|-------|----------|------------|
@@ -52,9 +52,11 @@ Seeded on every startup (idempotent). After a DB recreate (e.g. prefixed-ID migr
 | Member (Individual) | `member2@kotapermai.local` | `Member@12345` | `M0002` |
 | Member (Premium) | `member3@kotapermai.local` | `Member@12345` | `M0003` |
 
-Legacy `@clubhouse.local` admin/staff/member accounts still work with the same passwords.
+Legacy `@clubhouse.local` admin/staff/member accounts still work with the same passwords in Development.
 
 Facilities (`F0001`…), membership plans (`P0001`…), and equipment catalog are also reseeded when empty.
+
+**Production** seeds only the Administrator from `Seed__Administrator__Email` / `Seed__Administrator__Password` (host environment). See [docs/monsterasp-deployment-guide.md](docs/monsterasp-deployment-guide.md).
 
 ## Prefixed primary keys
 
@@ -159,6 +161,10 @@ dotnet user-secrets set "Email:FromAddress" "you@gmail.com"
 ```
 
 `Email:FromEmail` is accepted as an alias for `FromAddress`. If `FromAddress` is still the shipped `.local` default and `Smtp:UserName` looks like an email, the app uses the username as From (and logs a warning). Startup logs whether Email options bound from configuration/user-secrets (host set, from address, credentials present—never the password).
+
+## Hosting (MonsterASP.NET)
+
+Production publish / env-var setup for free public hosting: [docs/monsterasp-deployment-guide.md](docs/monsterasp-deployment-guide.md). Publish profile template: `MIniProject/Properties/PublishProfiles/MonsterASP.pubxml.template`.
 
 ## Reference
 
